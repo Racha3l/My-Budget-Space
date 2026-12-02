@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { TransactionView } from "@/lib/data";
 import { Money } from "./Money";
 
@@ -19,14 +20,15 @@ export function TransactionList({ rows, showAccount }: { rows: TransactionView[]
           <h3 className="day-heading">{dayLabel(day)}</h3>
           <ul className="card list">
             {list.map((t) => (
-              <li key={t.id} className="txn">
+              <li key={t.id}>
+                <Link href={`/transactions/${t.id}`} className="txn">
                 <div className="txn-main">
                   <div className="txn-payee">
                     {!t.approved && <span className="badge" title="New import, not yet approved">New</span>}
                     {t.payeeName}
                   </div>
                   <div className="txn-sub muted small">
-                    {t.isTransfer ? "Transfer" : t.categoryName ?? <span className="warn-text">Uncategorised</span>}
+                    {t.categoryName ?? (t.needsCategory ? <span className="warn-text">Uncategorised</span> : "Transfer")}
                     {showAccount && <> · {t.accountName}</>}
                     {t.cleared === "uncleared" && <> · pending</>}
                   </div>
@@ -43,6 +45,7 @@ export function TransactionList({ rows, showAccount }: { rows: TransactionView[]
                   )}
                 </div>
                 <Money value={t.amount} colour />
+                </Link>
               </li>
             ))}
           </ul>

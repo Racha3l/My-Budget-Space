@@ -15,3 +15,11 @@ describe("money", () => {
     expect(poundsToMilliunits(-12.5)).toBe(-12500);
   });
 });
+
+import { parsePoundsInput } from "@/lib/money";
+describe("parsePoundsInput", () => {
+  it.each([
+    ["12.50", 12500], ["£1,200", 1200000], ["-5", -5000], [".5", 500], ["0", 0], [" 7.1 ", 7100],
+  ])("%s → %i", (s, v) => expect(parsePoundsInput(s)).toBe(v));
+  it.each(["", "abc", "1.234", "1-2"])("rejects %s", (s) => expect(parsePoundsInput(s)).toBeNull());
+});

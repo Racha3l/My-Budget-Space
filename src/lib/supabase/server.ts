@@ -1,12 +1,16 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { publicEnv, serverEnv } from "@/lib/env";
 
 /** Supabase client acting as the signed-in user (reads go through RLS). */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Supabase reads the clock to check the session, so this must run per
+  // request rather than in a prerender.
+  await io();
   return createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
     cookies: {
       getAll() {

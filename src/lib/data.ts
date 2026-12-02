@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
+import { getCategoryTree, makeCategoryResolver, RTA, transactionIdsInCategory } from "@/lib/budget/categories";
 
 export interface AccountRow {
   id: string;
@@ -23,8 +24,12 @@ export interface TransactionView {
   cleared: string;
   approved: boolean;
   payeeName: string;
+  /** App category id, "rta" for income, or null. */
+  categoryId: string | null;
   categoryName: string | null;
   isTransfer: boolean;
+  /** False for transfers between budget accounts and for splits. */
+  needsCategory: boolean;
   subtransactions: { id: string; amount: number; memo: string | null; categoryName: string | null; payeeName: string | null }[];
 }
 
@@ -68,22 +73,44 @@ export async function getSyncStatus(db: SupabaseClient) {
 }
 
 async function lookups(db: SupabaseClient) {
-  const [payees, cats, accounts] = await Promise.all([
+  const [payees, accounts, tree, settings] = await Promise.all([
     db.from("payees").select("id,name"),
-    db.from("ynab_categories").select("id,name,group_name"),
-    db.from("accounts").select("id,name"),
+    db.from("accounts").select("id,name,on_budget"),
+    getCategoryTree(db),
+    db.from("settings").select("rta_ynab_category_id").eq("id", 1).single(),
   ]);
+  const rtaYnabId = (settings.data?.rta_ynab_category_id as string | null) ?? null;
+  const ynabCats = await db.from("ynab_categories").select("id,name");
   return {
     payees: new Map((payees.data ?? []).map((p) => [p.id as string, p.name as string])),
-    categories: new Map((cats.data ?? []).map((c) => [c.id as string, c.name as string])),
     accounts: new Map((accounts.data ?? []).map((a) => [a.id as string, a.name as string])),
+    onBudget: new Set((accounts.data ?? []).filter((a) => a.on_budget).map((a) => a.id as string)),
+    offBudget: (accounts.data ?? []).filter((a) => !a.on_budget).map((a) => a.id as string),
+    appCategories: tree.categories,
+    appNames: new Map(tree.categories.map((c) => [c.id, c.name])),
+    ynabNames: new Map((ynabCats.data ?? []).map((c) => [c.id as string, c.name as string])),
+    rtaYnabId,
+    resolve: makeCategoryResolver(tree.categories, rtaYnabId),
   };
+}
+type Lookups = Awaited<ReturnType<typeof lookups>>;
+
+function categoryLabel(maps: Lookups, row: { app_category_id: string | null; ynab_category_id: string | null }) {
+  const id = maps.resolve(row);
+  if (id === RTA) return "Ready to Assign";
+  if (id) return maps.appNames.get(id) ?? null;
+  // Linked to a YNAB category the app doesn't have (yet): show YNAB's name.
+  const ynabName = row.ynab_category_id ? maps.ynabNames.get(row.ynab_category_id) : null;
+  return ynabName && !/^(uncategori[sz]ed|split)/i.test(ynabName) ? `${ynabName} (YNAB)` : null;
 }
 
 /** Quote a value for a PostgREST filter string. */
 function pgrstQuote(s: string) {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
+const inList = (ids: string[]) => `(${ids.map(pgrstQuote).join(",")})`;
+
+export type TransactionFilter = "all" | "new" | "uncategorised";
 
 /**
  * Transactions from the local cache, newest first. `search` matches payee,
@@ -91,40 +118,60 @@ function pgrstQuote(s: string) {
  */
 export async function getTransactions(
   db: SupabaseClient,
-  opts: { accountId?: string; search?: string; limit?: number; unapprovedOnly?: boolean },
+  opts: {
+    accountId?: string;
+    search?: string;
+    limit?: number;
+    filter?: TransactionFilter;
+    categoryId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  },
 ): Promise<{ rows: TransactionView[]; hasMore: boolean }> {
   const limit = opts.limit ?? 100;
   const maps = await lookups(db);
 
   let query = db
     .from("transactions")
-    .select("id,account_id,date,amount,memo,cleared,approved,payee_id,ynab_category_id,transfer_account_id,import_payee_name")
+    .select("id,account_id,date,amount,memo,cleared,approved,payee_id,ynab_category_id,app_category_id,transfer_account_id,import_payee_name")
     .eq("deleted", false)
     .order("date", { ascending: false })
     .order("id")
     .limit(limit + 1);
 
   if (opts.accountId) query = query.eq("account_id", opts.accountId);
-  if (opts.unapprovedOnly) query = query.eq("approved", false);
+  if (opts.dateFrom) query = query.gte("date", opts.dateFrom);
+  if (opts.dateTo) query = query.lte("date", opts.dateTo);
+  if (opts.filter === "new") query = query.eq("approved", false);
+  if (opts.filter === "uncategorised") {
+    const known = [...maps.appCategories.map((c) => c.ynab_category_id).filter(Boolean) as string[]];
+    if (maps.rtaYnabId) known.push(maps.rtaYnabId);
+    query = query.is("app_category_id", null).in("account_id", [...maps.onBudget]);
+    if (known.length) query = query.or(`ynab_category_id.is.null,ynab_category_id.not.in.${inList(known)}`);
+    // Transfers between your own budget accounts don't need a category.
+    query = query.or(
+      maps.offBudget.length
+        ? `transfer_account_id.is.null,transfer_account_id.in.${inList(maps.offBudget)}`
+        : "transfer_account_id.is.null",
+    );
+  }
+  if (opts.categoryId) {
+    const cat = maps.appCategories.find((c) => c.id === opts.categoryId);
+    const ids = cat ? await transactionIdsInCategory(db, cat) : [];
+    if (ids.length === 0) return { rows: [], hasMore: false };
+    query = query.in("id", ids);
+  }
 
   const search = opts.search?.trim();
   if (search) {
     const needle = search.toLowerCase();
     const payeeIds = [...maps.payees].filter(([, n]) => n.toLowerCase().includes(needle)).map(([id]) => id);
-    const catIds = [...maps.categories].filter(([, n]) => n.toLowerCase().includes(needle)).map(([id]) => id);
+    const appCats = maps.appCategories.filter((c) => c.name.toLowerCase().includes(needle));
     const ors = [`memo.ilike.${pgrstQuote(`%${search}%`)}`, `import_payee_name.ilike.${pgrstQuote(`%${search}%`)}`];
-    if (payeeIds.length) ors.push(`payee_id.in.(${payeeIds.map(pgrstQuote).join(",")})`);
-    if (catIds.length) {
-      ors.push(`ynab_category_id.in.(${catIds.map(pgrstQuote).join(",")})`);
-      // Also find split transactions where one of the parts has the category.
-      const { data: splitParents } = await db
-        .from("subtransactions")
-        .select("transaction_id")
-        .in("ynab_category_id", catIds)
-        .eq("deleted", false)
-        .limit(1000);
-      const parentIds = [...new Set((splitParents ?? []).map((r) => r.transaction_id as string))];
-      if (parentIds.length) ors.push(`id.in.(${parentIds.map(pgrstQuote).join(",")})`);
+    if (payeeIds.length) ors.push(`payee_id.in.${inList(payeeIds)}`);
+    if (appCats.length) {
+      const ids = (await Promise.all(appCats.map((c) => transactionIdsInCategory(db, c)))).flat();
+      if (ids.length) ors.push(`id.in.${inList([...new Set(ids)])}`);
     }
     const pounds = Number(search.replace(/[£,\s]/g, ""));
     if (search.match(/\d/) && Number.isFinite(pounds) && pounds !== 0) {
@@ -140,49 +187,65 @@ export async function getTransactions(
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
 
-  const ids = page.map((t) => t.id as string);
-  const subsByTxn = new Map<string, TransactionView["subtransactions"]>();
-  if (ids.length) {
-    const { data: subs } = await db
-      .from("subtransactions")
-      .select("id,transaction_id,amount,memo,payee_id,ynab_category_id")
-      .in("transaction_id", ids)
-      .eq("deleted", false);
-    for (const s of subs ?? []) {
-      const list = subsByTxn.get(s.transaction_id) ?? [];
-      list.push({
-        id: s.id,
-        amount: s.amount,
-        memo: s.memo,
-        categoryName: s.ynab_category_id ? maps.categories.get(s.ynab_category_id) ?? null : null,
-        payeeName: s.payee_id ? maps.payees.get(s.payee_id) ?? null : null,
-      });
-      subsByTxn.set(s.transaction_id, list);
-    }
-  }
+  const subsByTxn = await loadSubs(db, maps, page.map((t) => t.id as string));
+  let views = page.map((t) => toView(t, maps, subsByTxn.get(t.id) ?? []));
+  // A split whose parts are all categorised isn't "uncategorised".
+  if (opts.filter === "uncategorised") views = views.filter((v) => v.subtransactions.length === 0);
+  return { hasMore, rows: views };
+}
 
+async function loadSubs(db: SupabaseClient, maps: Lookups, ids: string[]) {
+  const subsByTxn = new Map<string, TransactionView["subtransactions"]>();
+  if (!ids.length) return subsByTxn;
+  const { data: subs } = await db
+    .from("subtransactions")
+    .select("id,transaction_id,amount,memo,payee_id,ynab_category_id,app_category_id")
+    .in("transaction_id", ids)
+    .eq("deleted", false);
+  for (const s of subs ?? []) {
+    const list = subsByTxn.get(s.transaction_id) ?? [];
+    list.push({
+      id: s.id,
+      amount: Number(s.amount),
+      memo: s.memo,
+      categoryName: categoryLabel(maps, s),
+      payeeName: s.payee_id ? maps.payees.get(s.payee_id) ?? null : null,
+    });
+    subsByTxn.set(s.transaction_id, list);
+  }
+  return subsByTxn;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toView(t: any, maps: Lookups, subs: TransactionView["subtransactions"]): TransactionView {
+  const transferToBudget = Boolean(t.transfer_account_id && maps.onBudget.has(t.transfer_account_id));
   return {
-    hasMore,
-    rows: page.map((t) => {
-      const subs = subsByTxn.get(t.id) ?? [];
-      return {
-        id: t.id,
-        accountId: t.account_id,
-        accountName: maps.accounts.get(t.account_id) ?? "",
-        date: t.date,
-        amount: Number(t.amount),
-        memo: t.memo,
-        cleared: t.cleared,
-        approved: t.approved,
-        payeeName: (t.payee_id && maps.payees.get(t.payee_id)) || t.import_payee_name || "(no payee)",
-        categoryName: subs.length
-          ? "Split"
-          : t.ynab_category_id
-            ? maps.categories.get(t.ynab_category_id) ?? null
-            : null,
-        isTransfer: Boolean(t.transfer_account_id),
-        subtransactions: subs,
-      };
-    }),
+    id: t.id,
+    accountId: t.account_id,
+    accountName: maps.accounts.get(t.account_id) ?? "",
+    date: t.date,
+    amount: Number(t.amount),
+    memo: t.memo,
+    cleared: t.cleared,
+    approved: t.approved,
+    payeeName: (t.payee_id && maps.payees.get(t.payee_id)) || t.import_payee_name || "(no payee)",
+    categoryId: maps.resolve(t),
+    categoryName: subs.length ? "Split" : categoryLabel(maps, t),
+    isTransfer: Boolean(t.transfer_account_id),
+    needsCategory: !transferToBudget && subs.length === 0,
+    subtransactions: subs,
   };
+}
+
+export async function getTransaction(db: SupabaseClient, id: string): Promise<TransactionView | null> {
+  const maps = await lookups(db);
+  const { data: t } = await db
+    .from("transactions")
+    .select("id,account_id,date,amount,memo,cleared,approved,payee_id,ynab_category_id,app_category_id,transfer_account_id,import_payee_name")
+    .eq("id", id)
+    .eq("deleted", false)
+    .maybeSingle();
+  if (!t) return null;
+  const subs = await loadSubs(db, maps, [t.id]);
+  return toView(t, maps, subs.get(t.id) ?? []);
 }

@@ -58,19 +58,40 @@ export function getBudgetDelta(budgetId: string, serverKnowledge: number | null)
   );
 }
 
+export interface YnabCategoryGroupWithCategories {
+  id: string;
+  name: string;
+  hidden: boolean;
+  deleted: boolean;
+  categories: { id: string; name: string; hidden: boolean; deleted: boolean }[];
+}
+
+/** Category groups with their categories, in the order YNAB shows them. */
+export function getYnabCategories(budgetId: string) {
+  return ynabFetch<{ data: { category_groups: YnabCategoryGroupWithCategories[] } }>(
+    "GET",
+    `/budgets/${encodeURIComponent(budgetId)}/categories`,
+  );
+}
+
+export interface YnabTransactionPatch {
+  id: string;
+  category_id?: string | null;
+  memo?: string | null;
+  approved?: boolean;
+}
+
 /**
- * Write-back to YNAB. Deliberately limited to category and memo, as agreed.
- * (Used from phase 2 onwards.)
+ * Write-back to YNAB, deliberately limited to category, memo and approval.
+ * Several transactions go in one request.
  */
-export function updateYnabTransaction(
-  budgetId: string,
-  transactionId: string,
-  patch: { category_id?: string | null; memo?: string | null },
-) {
-  const allowed: Record<string, unknown> = {};
-  if ("category_id" in patch) allowed.category_id = patch.category_id;
-  if ("memo" in patch) allowed.memo = patch.memo;
-  return ynabFetch("PATCH", `/budgets/${encodeURIComponent(budgetId)}/transactions`, {
-    transactions: [{ id: transactionId, ...allowed }],
+export function updateYnabTransactions(budgetId: string, patches: YnabTransactionPatch[]) {
+  const transactions = patches.map((p) => {
+    const t: Record<string, unknown> = { id: p.id };
+    if ("category_id" in p) t.category_id = p.category_id;
+    if ("memo" in p) t.memo = p.memo;
+    if ("approved" in p) t.approved = p.approved;
+    return t;
   });
+  return ynabFetch("PATCH", `/budgets/${encodeURIComponent(budgetId)}/transactions`, { transactions });
 }
