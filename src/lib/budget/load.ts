@@ -9,7 +9,7 @@ import {
   compareKeys, keysBetween, periodByKey, periodFor, type PayConfig, type PayPeriod,
 } from "@/lib/dates/pay-period";
 import { computeBudget, type AmountsByCategory, type PeriodBudget } from "./compute";
-import { getCategoryTree, makeCategoryResolver, RTA, type AppCategory, type AppGroup } from "./categories";
+import { getCategoryTree, getStandingOrderIds, makeCategoryResolver, RTA, type AppCategory, type AppGroup } from "./categories";
 
 export interface BudgetContext {
   settings: Settings;
@@ -98,6 +98,7 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
   for (const t of txns) startingBalance -= Number(t.amount);
 
   const resolve = makeCategoryResolver(categories, settings.rta_ynab_category_id);
+  const standingOrders = await getStandingOrderIds(db, settings, startDate);
   const periodOf = new Map<string, string>();
   const keyFor = (date: string) => {
     let k = periodOf.get(date);
@@ -113,6 +114,8 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
   for (const t of txns) {
     const key = keyFor(t.date);
     if (compareKeys(key, lastKey) > 0) lastKey = key;
+    // The weekly standing order is a transfer between your own accounts.
+    if (standingOrders.has(t.id)) continue;
     const parts = subsByTxn.get(t.id) ?? [t];
     for (const part of parts) {
       // Moving money between your own budget accounts isn't spending.

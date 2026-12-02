@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Money } from "@/components/Money";
 import { formatMilliunits } from "@/lib/money";
 import { CategorySheet } from "./CategorySheet";
+import { ViewToggle } from "./ViewToggle";
 
 export interface CategoryView {
   id: string;
@@ -39,6 +40,7 @@ export function BudgetView(props: {
   assignedInFuture: number;
   groups: BudgetGroupView[];
   uncategorised: { count: number; amount: number };
+  weekly: { spendingMoney: number; allowance: number; standingOrderDays: string[] } | null;
 }) {
   const { period, readyToAssign, groups, uncategorised } = props;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export function BudgetView(props: {
 
   return (
     <>
+      <ViewToggle view="period" />
       <header className="page-header period-nav">
         {period.prevKey ? (
           <Link href={`/budget?p=${period.prevKey}`} className="icon-btn" aria-label="Previous pay period">‹</Link>
@@ -88,6 +91,25 @@ export function BudgetView(props: {
       {uncategorised.count > 0 && (
         <Link href="/accounts/all?filter=uncategorised" className="card notice">
           <strong>{uncategorised.count} uncategorised</strong> ({formatMilliunits(uncategorised.amount)}) this period. They aren&rsquo;t in the budget until categorised →
+        </Link>
+      )}
+
+      {props.weekly && (
+        <Link href="/budget?view=week" className="card weekly-card">
+          <span className="muted small">Weekly spending money this pay period</span>
+          <strong>
+            {formatMilliunits(props.weekly.spendingMoney)} → {formatMilliunits(props.weekly.allowance)} a week
+          </strong>
+          <span className="muted small">
+            {props.weekly.spendingMoney > 0
+              ? `Set your standing order to ${formatMilliunits(props.weekly.allowance)}.`
+              : "Assign money to your weekly categories to set this period's allowance."}
+            {props.weekly.standingOrderDays.length === 5 &&
+              ` This period has 5 standing orders (${props.weekly.standingOrderDays.join(", ")})` +
+                (props.weekly.allowance > 0
+                  ? `: keep an extra ${formatMilliunits(props.weekly.allowance)} in Bills.`
+                  : ", so your Bills account will need an extra week's money.")}
+          </span>
         </Link>
       )}
 

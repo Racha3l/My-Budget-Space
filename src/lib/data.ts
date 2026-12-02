@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
-import { getCategoryTree, makeCategoryResolver, RTA, transactionIdsInCategory } from "@/lib/budget/categories";
+import { getCategoryTree, getStandingOrderIds, makeCategoryResolver, RTA, transactionIdsInCategory } from "@/lib/budget/categories";
 
 export interface AccountRow {
   id: string;
@@ -77,10 +77,14 @@ async function lookups(db: SupabaseClient) {
     db.from("payees").select("id,name"),
     db.from("accounts").select("id,name,on_budget"),
     getCategoryTree(db),
-    db.from("settings").select("rta_ynab_category_id").eq("id", 1).single(),
+    db.from("settings").select("rta_ynab_category_id,bills_account_id,spending_account_id").eq("id", 1).single(),
   ]);
   const rtaYnabId = (settings.data?.rta_ynab_category_id as string | null) ?? null;
   const ynabCats = await db.from("ynab_categories").select("id,name");
+  const soSettings = {
+    bills_account_id: (settings.data?.bills_account_id as string | null) ?? null,
+    spending_account_id: (settings.data?.spending_account_id as string | null) ?? null,
+  };
   return {
     payees: new Map((payees.data ?? []).map((p) => [p.id as string, p.name as string])),
     accounts: new Map((accounts.data ?? []).map((a) => [a.id as string, a.name as string])),
@@ -91,6 +95,8 @@ async function lookups(db: SupabaseClient) {
     ynabNames: new Map((ynabCats.data ?? []).map((c) => [c.id as string, c.name as string])),
     rtaYnabId,
     resolve: makeCategoryResolver(tree.categories, rtaYnabId),
+    soSettings,
+    standingOrders: new Set<string>(),
   };
 }
 type Lookups = Awaited<ReturnType<typeof lookups>>;
@@ -124,6 +130,8 @@ export async function getTransactions(
     limit?: number;
     filter?: TransactionFilter;
     categoryId?: string;
+    /** Only these transactions (e.g. one week's spending). */
+    ids?: string[];
     dateFrom?: string;
     dateTo?: string;
   },
@@ -154,6 +162,10 @@ export async function getTransactions(
         ? `transfer_account_id.is.null,transfer_account_id.in.${inList(maps.offBudget)}`
         : "transfer_account_id.is.null",
     );
+  }
+  if (opts.ids) {
+    if (opts.ids.length === 0) return { rows: [], hasMore: false };
+    query = query.in("id", opts.ids);
   }
   if (opts.categoryId) {
     const cat = maps.appCategories.find((c) => c.id === opts.categoryId);
@@ -188,9 +200,13 @@ export async function getTransactions(
   const page = rows.slice(0, limit);
 
   const subsByTxn = await loadSubs(db, maps, page.map((t) => t.id as string));
+  if (page.length) {
+    const dates = page.map((t) => t.date as string).sort();
+    maps.standingOrders = await getStandingOrderIds(db, maps.soSettings, dates[0], dates.at(-1));
+  }
   let views = page.map((t) => toView(t, maps, subsByTxn.get(t.id) ?? []));
   // A split whose parts are all categorised isn't "uncategorised".
-  if (opts.filter === "uncategorised") views = views.filter((v) => v.subtransactions.length === 0);
+  if (opts.filter === "uncategorised") views = views.filter((v) => v.needsCategory);
   return { hasMore, rows: views };
 }
 
@@ -218,7 +234,8 @@ async function loadSubs(db: SupabaseClient, maps: Lookups, ids: string[]) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toView(t: any, maps: Lookups, subs: TransactionView["subtransactions"]): TransactionView {
-  const transferToBudget = Boolean(t.transfer_account_id && maps.onBudget.has(t.transfer_account_id));
+  const isStandingOrder = maps.standingOrders.has(t.id);
+  const transferToBudget = isStandingOrder || Boolean(t.transfer_account_id && maps.onBudget.has(t.transfer_account_id));
   return {
     id: t.id,
     accountId: t.account_id,
@@ -230,8 +247,8 @@ function toView(t: any, maps: Lookups, subs: TransactionView["subtransactions"])
     approved: t.approved,
     payeeName: (t.payee_id && maps.payees.get(t.payee_id)) || t.import_payee_name || "(no payee)",
     categoryId: maps.resolve(t),
-    categoryName: subs.length ? "Split" : categoryLabel(maps, t),
-    isTransfer: Boolean(t.transfer_account_id),
+    categoryName: isStandingOrder ? "Weekly standing order" : subs.length ? "Split" : categoryLabel(maps, t),
+    isTransfer: isStandingOrder || Boolean(t.transfer_account_id),
     needsCategory: !transferToBudget && subs.length === 0,
     subtransactions: subs,
   };
@@ -247,5 +264,6 @@ export async function getTransaction(db: SupabaseClient, id: string): Promise<Tr
     .maybeSingle();
   if (!t) return null;
   const subs = await loadSubs(db, maps, [t.id]);
+  maps.standingOrders = await getStandingOrderIds(db, maps.soSettings, t.date, t.date);
   return toView(t, maps, subs.get(t.id) ?? []);
 }

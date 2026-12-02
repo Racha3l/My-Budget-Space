@@ -1,6 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
+import { addDays } from "@/lib/dates/iso";
+import { findStandingOrderPairs, type SOCandidate } from "@/lib/weeks/standing-order";
 
 export interface AppCategory {
   id: string;
@@ -10,6 +12,7 @@ export interface AppCategory {
   hidden: boolean;
   ynab_category_id: string | null;
   credit_card_account_id: string | null;
+  weekly: boolean;
 }
 export interface AppGroup {
   id: string;
@@ -23,7 +26,7 @@ export async function getCategoryTree(db: SupabaseClient) {
     db.from("category_groups").select("id,name,sort_order,hidden").order("sort_order").order("name"),
     db
       .from("categories")
-      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id")
+      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id,weekly")
       .order("sort_order")
       .order("name"),
   ]);
@@ -64,4 +67,24 @@ export async function transactionIdsInCategory(
       db.from("subtransactions").select("transaction_id").eq("deleted", false).or(filter).range(a, b)),
   ]);
   return [...new Set([...txns.map((t) => t.id), ...subs.map((s) => s.transaction_id)])];
+}
+
+/** Ids of standing-order transfers that YNAB didn't link as transfers. */
+export async function getStandingOrderIds(
+  db: SupabaseClient,
+  settings: { bills_account_id: string | null; spending_account_id: string | null },
+  from?: string,
+  to?: string,
+): Promise<Set<string>> {
+  const { bills_account_id: bills, spending_account_id: spending } = settings;
+  if (!bills || !spending) return new Set();
+  const rows = await fetchAll<SOCandidate>((a, b) => {
+    let q = db.from("transactions").select("id,account_id,date,amount,transfer_account_id")
+      .eq("deleted", false).in("account_id", [bills, spending]).is("transfer_account_id", null);
+    // Look 3 days either side so pairs at the edges of the range are found.
+    if (from) q = q.gte("date", addDays(from, -3));
+    if (to) q = q.lte("date", addDays(to, 3));
+    return q.order("id").range(a, b);
+  });
+  return findStandingOrderPairs(rows.map((r) => ({ ...r, amount: Number(r.amount) })), bills, spending);
 }

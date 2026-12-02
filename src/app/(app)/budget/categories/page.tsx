@@ -15,11 +15,15 @@ export default async function CategoriesPage() {
         <Link href="/budget" className="back" aria-label="Back to budget">‹</Link>
         <h1>Edit categories</h1>
       </header>
+      <p className="muted small intro">
+        Tap <strong>Weekly</strong> on the categories you spend from week to week (food, eating out, fun…).
+        Money assigned to them makes your weekly allowance. Leave bills and savings unmarked.
+      </p>
       <CategoryEditor
         groups={groups.map((g) => ({
           ...g,
           categories: categories.filter((c) => c.group_id === g.id).map((c) => ({
-            id: c.id, name: c.name, hidden: c.hidden, linked: Boolean(c.ynab_category_id),
+            id: c.id, name: c.name, hidden: c.hidden, linked: Boolean(c.ynab_category_id), weekly: c.weekly,
           })),
         }))}
       />

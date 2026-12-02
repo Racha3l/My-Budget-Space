@@ -5,12 +5,19 @@ import { compareKeys, shiftKey } from "@/lib/dates/pay-period";
 import { formatShort } from "@/lib/dates/iso";
 import { BudgetView, type BudgetGroupView } from "./BudgetView";
 import { ImportButton } from "./ImportButton";
+import { WeekPage } from "./WeekPage";
+import { standingOrderDays, weeklyAllowance } from "@/lib/weeks/weeks";
 
 export const metadata = { title: "Budget" };
 
-export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
-  const { p } = await searchParams;
+export default async function BudgetPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ p?: string; view?: string; w?: string }>;
+}) {
+  const { p, view, w } = await searchParams;
   const { supabase } = await requireUser();
+  if (view === "week") return <WeekPage db={supabase} start={w} />;
   const { ctx, period, budget, uncategorised } = await loadBudget(supabase, p);
 
   if (ctx.categories.length === 0) {
@@ -42,6 +49,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     .filter((g) => g.categories.length > 0);
 
   const prev = shiftKey(period.key, -1);
+  const weeklyIds = ctx.categories.filter((c) => c.weekly).map((c) => c.id);
+  const spendingMoney = weeklyIds.reduce((n, id) => n + (budget.categories.get(id)?.assigned ?? 0), 0);
+  const weekday = ctx.settings.standing_order_weekday;
   return (
     <BudgetView
       period={{
@@ -57,6 +67,15 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       assignedInFuture={budget.assignedInFuture}
       groups={groups}
       uncategorised={uncategorised}
+      weekly={
+        weeklyIds.length && weekday != null
+          ? {
+              spendingMoney,
+              allowance: weeklyAllowance(spendingMoney),
+              standingOrderDays: standingOrderDays(period, weekday).map(formatShort),
+            }
+          : null
+      }
     />
   );
 }

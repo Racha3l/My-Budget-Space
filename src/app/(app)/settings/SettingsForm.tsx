@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import type { Settings } from "@/lib/settings";
 import { saveSettings } from "./actions";
+import { WEEKDAY_NAMES } from "@/lib/weeks/weeks";
 
 export function SettingsForm(props: {
   settings: Settings;
@@ -53,7 +54,25 @@ export function SettingsForm(props: {
         {accountSelect("bills_account_id", "Bills account", "Rent, subscriptions and monthly outgoings (Santander).")}
         {accountSelect("spending_account_id", "Spending account", "Receives the weekly standing order.")}
         {accountSelect("credit_card_account_id", "Credit card", "Spending on it counts against the week.", (t) => t === "creditCard")}
-        <p className="muted small">These are used by the weekly view (coming in phase 3).</p>
+      </section>
+
+      <section className="card pad stack">
+        <h2>Weekly spending</h2>
+        <label className="field">
+          <span>Standing order day</span>
+          <select name="standing_order_weekday" defaultValue={s.standing_order_weekday ?? ""}>
+            <option value="">Not set</option>
+            {WEEKDAY_NAMES.map((d, i) => <option key={d} value={i}>{d}</option>)}
+          </select>
+          <span className="muted small">
+            The day your weekly standing order reaches the Spending account. Weeks start on this day.
+          </span>
+        </label>
+        <p className="muted small">
+          Your weekly allowance is the money assigned to your weekly spending categories
+          this pay period × 12 ÷ 52. Choose those categories in Budget → Edit categories.
+          Anything left at the end of a week rolls into the next.
+        </p>
       </section>
 
       {message && <p className={message === "Saved." ? "muted" : "error-text"} role="status">{message}</p>}

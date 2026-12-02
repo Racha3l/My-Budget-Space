@@ -6,6 +6,9 @@ import { loadBudget } from "@/lib/budget/load";
 import { formatShort, daysBetween } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
 import { requireUser } from "@/lib/supabase/server";
+import { loadWeek } from "@/lib/weeks/load";
+import { loadPeriodSummary } from "@/lib/weeks/summary";
+import { compareKeys, shiftKey } from "@/lib/dates/pay-period";
 
 export default async function HomePage() {
   const { supabase } = await requireUser();
@@ -21,6 +24,12 @@ export default async function HomePage() {
     .filter(([, c]) => c.available < 0)
     .map(([id, c]) => ({ id, available: c.available, name: ctx.categories.find((x) => x.id === id)?.name ?? "" }));
   const daysLeft = daysBetween(ctx.today, period.end) + 1;
+
+  const week = await loadWeek(supabase);
+  // Payday summary: shown for the first week of a new pay period.
+  const prevKey = shiftKey(period.key, -1);
+  const showSummary = daysBetween(period.start, ctx.today) < 7 && compareKeys(prevKey, ctx.startKey) >= 0;
+  const summary = showSummary ? await loadPeriodSummary(supabase, prevKey) : null;
   const newCount = unapproved.count ?? 0;
 
   return (
@@ -29,6 +38,47 @@ export default async function HomePage() {
         <h1>Home</h1>
       </header>
       <SyncStatus lastSyncedAt={sync.lastSyncedAt} lastError={sync.lastError} />
+
+      {week.ready && week.pace && (
+        <>
+          {week.pace.status === "over-allowance" && (
+            <Link href="/budget?view=week" className="card alert-banner">
+              <strong>Over this week&rsquo;s allowance by {formatMilliunits(-week.week.left)}</strong>
+              <span>It will come out of next week. See this week →</span>
+            </Link>
+          )}
+          {week.pace.status === "over" && (
+            <Link href="/budget?view=week" className="card alert-banner">
+              <strong>{formatMilliunits(-week.pace.underPaceBy)} over pace this week</strong>
+              <span>Stick to {formatMilliunits(week.pace.perDay)} a day to finish on budget →</span>
+            </Link>
+          )}
+          <Link href="/budget?view=week" className="card hero week-home">
+            <span className="muted small">This week · {week.pace.daysLeft} {week.pace.daysLeft === 1 ? "day" : "days"} left</span>
+            <span className="hero-amount"><Money value={week.week.left} colour /></span>
+            <span className="muted small">
+              left of {formatMilliunits(week.week.allowance)} · {formatMilliunits(week.pace.perDay)} a day →
+            </span>
+          </Link>
+        </>
+      )}
+      {!week.ready && (
+        <Link href="/budget?view=week" className="card notice">Set up your weekly view →</Link>
+      )}
+
+      {summary && (
+        <Link href={`/budget/summary?p=${prevKey}`} className="card weekly-card">
+          <span className="muted small">
+            Payday! Last pay period ({formatShort(summary.period.start)} – {formatShort(summary.period.end)})
+          </span>
+          <strong>
+            Spent {formatMilliunits(summary.spent)} · {formatMilliunits(summary.left)} left
+          </strong>
+          {summary.weeks && (
+            <span>Stayed within budget {summary.withinBudget} of {summary.weeks.length} weeks →</span>
+          )}
+        </Link>
+      )}
 
       <Link href="/budget" className="card hero">
         <span className="muted small">

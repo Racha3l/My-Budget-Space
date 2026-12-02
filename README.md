@@ -5,9 +5,9 @@ the UK. Bank transactions come from **YNAB** (so YNAB's UK bank sync keeps
 working); the budget itself (categories, assigned money, pay periods) lives in
 this app's own database.
 
-> **Status: Phase 2 of 5.** YNAB sync, transactions, pay periods and the budget
-> screen work. The weekly view (phase 3), credit cards, targets, split editing
-> and reports (phase 4) come next. A complete beginner's deployment guide will
+> **Status: Phase 3 of 5.** YNAB sync, transactions, pay periods, the budget
+> screen and the weekly view work. Credit cards, targets, split editing and
+> reports (phase 4) come next. A complete beginner's deployment guide will
 > be added in Phase 5.
 
 ## Using it
@@ -27,6 +27,23 @@ this app's own database.
   it. All three (category, memo, approval) are written back to YNAB.
   "New imports" has an **Approve all** button. Categories you create only in
   this app aren't sent to YNAB; the transaction keeps its YNAB category there.
+- **Weekly view** (Budget → *This week*). Set up once:
+  1. **Settings:** choose your Bills, Spending and credit card accounts, and
+     the day your standing order arrives (weeks start on that day).
+  2. **Budget → Edit categories:** tap **Weekly** on the categories you spend
+     from week to week. Leave bills and savings unmarked.
+
+  Each pay period, the money you assign to weekly categories × 12 ÷ 52 is your
+  weekly allowance (and what to set your standing order to). Unspent money
+  rolls into the next week; overspending comes off it. Spending counts if it's
+  in a weekly category (on the Spending account, credit card, or elsewhere), or
+  uncategorised on the Spending account. The weekly standing order is
+  recognised as a transfer, even when YNAB hasn't linked the two halves: a
+  Bills outflow and a Spending inflow of the same amount within 3 days.
+  Periods with 5 standing-order days get a warning to keep an extra week in Bills.
+- **Nudges.** The home screen warns when you're over pace or over the week's
+  allowance, and for the first week after payday shows a summary of the last
+  pay period (spent, left, weeks within budget).
 - **Bank holidays** come from gov.uk's official list (cached daily). If gov.uk
   can't be reached, the app uses the standard England & Wales rules.
 
@@ -135,6 +152,7 @@ src/
   lib/
     ynab/                  YNAB client, delta sync, rate limiting (server-only)
     dates/                 Pay periods and bank holidays (pure, fully tested)
+    weeks/                 Weeks, allowance, pace, standing-order detection
     budget/                Budget maths (pure, tested), loading, category import
     supabase/              Database clients
     data.ts                Reads accounts/transactions for the pages

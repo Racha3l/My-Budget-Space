@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addCategory, addGroup, renameItem, reorder, setHidden, type ActionResult } from "../actions";
+import { addCategory, addGroup, renameItem, reorder, setHidden, setWeekly, type ActionResult } from "../actions";
 
-interface Cat { id: string; name: string; hidden: boolean; linked: boolean }
+interface Cat { id: string; name: string; hidden: boolean; linked: boolean; weekly: boolean }
 interface Group { id: string; name: string; hidden: boolean; categories: Cat[] }
 
 export function CategoryEditor({ groups }: { groups: Group[] }) {
@@ -43,6 +43,9 @@ export function CategoryEditor({ groups }: { groups: Group[] }) {
               <>
                 <button className="editor-name strong" onClick={() => startEdit(`g:${g.id}`, g.name)}>{g.name}</button>
                 <span className="editor-tools">
+                  <button onClick={() => run(() => setWeekly("group", g.id, !g.categories.every((c) => c.weekly)))}>
+                    {g.categories.length > 0 && g.categories.every((c) => c.weekly) ? "None weekly" : "All weekly"}
+                  </button>
                   <button aria-label={`Move ${g.name} up`} disabled={gi === 0 || pending} onClick={() => run(() => reorder("group", g.id, -1))}>↑</button>
                   <button aria-label={`Move ${g.name} down`} disabled={gi === list.length - 1 || pending} onClick={() => run(() => reorder("group", g.id, 1))}>↓</button>
                   <button onClick={() => run(() => setHidden("group", g.id, !g.hidden))}>{g.hidden ? "Show" : "Hide"}</button>
@@ -60,6 +63,8 @@ export function CategoryEditor({ groups }: { groups: Group[] }) {
                       {!c.linked && <span className="muted small"> · app only</span>}
                     </button>
                     <span className="editor-tools">
+                      <button className={`weekly-toggle ${c.weekly ? "on" : ""}`} aria-pressed={c.weekly}
+                        onClick={() => run(() => setWeekly("category", c.id, !c.weekly))}>Weekly</button>
                       <button aria-label={`Move ${c.name} up`} disabled={ci === 0 || pending} onClick={() => run(() => reorder("category", c.id, -1))}>↑</button>
                       <button aria-label={`Move ${c.name} down`} disabled={ci === cats.length - 1 || pending} onClick={() => run(() => reorder("category", c.id, 1))}>↓</button>
                       <button onClick={() => run(() => setHidden("category", c.id, !c.hidden))}>{c.hidden ? "Show" : "Hide"}</button>

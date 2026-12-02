@@ -146,3 +146,12 @@ export async function reorder(kind: "group" | "category", id: string, direction:
   await Promise.all(list.map((s, n) => db.from(table).update({ sort_order: n }).eq("id", s.id)));
   return done();
 }
+
+/** Marks a category (or every category in a group) as weekly spending. */
+export async function setWeekly(kind: "group" | "category", id: string, weekly: boolean): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Not found." };
+  const q = createAdminClient().from("categories").update({ weekly });
+  const { error } = await (kind === "group" ? q.eq("group_id", id) : q.eq("id", id));
+  return error ? { ok: false, error: error.message } : done();
+}

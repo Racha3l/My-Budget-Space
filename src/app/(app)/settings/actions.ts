@@ -11,6 +11,8 @@ const schema = z.object({
   bills_account_id: z.string().max(64).transform((v) => v || null),
   spending_account_id: z.string().max(64).transform((v) => v || null),
   credit_card_account_id: z.string().max(64).transform((v) => v || null),
+  standing_order_weekday: z.string().transform((v) => (v === "" ? null : Number(v)))
+    .pipe(z.number().int().min(0).max(6).nullable()),
 });
 
 export async function saveSettings(_prev: string | null, form: FormData): Promise<string | null> {
