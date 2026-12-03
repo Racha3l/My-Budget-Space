@@ -6,6 +6,7 @@ import { getCategoryTree } from "@/lib/budget/categories";
 import { formatLong } from "@/lib/dates/iso";
 import { requireUser } from "@/lib/supabase/server";
 import { TransactionForm } from "./TransactionForm";
+import { SplitEditor, SplitRecategorise } from "./SplitEditor";
 
 export const metadata = { title: "Transaction" };
 
@@ -37,18 +38,11 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
       </section>
 
       {t.subtransactions.length > 0 && (
-        <section className="card pad">
-          <h2 className="small muted">Split</h2>
-          <ul className="splits">
-            {t.subtransactions.map((s) => (
-              <li key={s.id}>
-                <span>{s.categoryName ?? "Uncategorised"}{s.memo ? ` — ${s.memo}` : ""}</span>
-                <Money value={s.amount} />
-              </li>
-            ))}
-          </ul>
-          <p className="muted small">Editing splits arrives in phase 4. For now, change split categories in YNAB.</p>
-        </section>
+        <SplitRecategorise
+          id={t.id}
+          parts={t.subtransactions.map((s) => ({ id: s.id, amount: s.amount, memo: s.memo, category: s.categoryId ?? "" }))}
+          groups={groups}
+        />
       )}
 
       <TransactionForm
@@ -61,6 +55,10 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
         isInflow={t.amount > 0}
         groups={groups}
       />
+
+      {t.needsCategory && (
+        <SplitEditor id={t.id} amount={t.amount} groups={groups} isInflow={t.amount > 0} />
+      )}
     </>
   );
 }

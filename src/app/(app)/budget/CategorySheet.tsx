@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { moveMoney, setAssigned, type ActionResult } from "./actions";
-import { availableClass, type CategoryView } from "./BudgetView";
+import { assignForTargets, clearTarget, moveMoney, setAssigned, setTarget, type ActionResult } from "./actions";
+import { availableClass, CategoryNote, type CategoryView } from "./BudgetView";
 
 const RTA = "rta";
 
@@ -21,6 +21,10 @@ export function CategorySheet(props: {
   const [moveAmount, setMoveAmount] = useState("");
   const [direction, setDirection] = useState<"to" | "from">(c.available < 0 ? "from" : "to");
   const [other, setOther] = useState<string>(RTA);
+  const [tType, setTType] = useState(c.targetSettings?.type ?? "set_aside");
+  const [tAmount, setTAmount] = useState(c.targetSettings?.amount ?? "");
+  const [tDate, setTDate] = useState(c.targetSettings?.date ?? "");
+  const [editingTarget, setEditingTarget] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -60,7 +64,8 @@ export function CategorySheet(props: {
 
         <div className="sheet-available">
           <span className="muted small">Available</span>
-          <span className={`${availableClass(c.available)} big`}>{formatMilliunits(c.available)}</span>
+          <span className={`${availableClass(c.available, c)} big`}>{formatMilliunits(c.available)}</span>
+          <CategoryNote c={c} />
         </div>
         <dl className="figures">
           <div><dt>From last period</dt><dd>{formatMilliunits(c.carried)}</dd></div>
@@ -140,6 +145,66 @@ export function CategorySheet(props: {
             </div>
           </form>
         </section>
+
+
+        {!c.card && (
+          <section className="sheet-section">
+            <h3>Target</h3>
+            {c.target && !editingTarget && (
+              <div className="card pad stack target-box">
+                <span>{c.target.label}</span>
+                <span className="small muted">
+                  Needs {formatMilliunits(c.target.needed)} this pay period
+                  {c.target.met ? " · met ✓" : ` · ${formatMilliunits(c.target.underfunded)} to go`}
+                </span>
+                <div className="inline-form">
+                  {!c.target.met && readyToAssign > 0 && (
+                    <button className="btn btn-primary btn-small" disabled={pending}
+                      onClick={() => run(() => assignForTargets(periodKey, c.id))}>
+                      Assign {formatMilliunits(Math.min(c.target.underfunded, readyToAssign))}
+                    </button>
+                  )}
+                  <button className="btn btn-small" onClick={() => setEditingTarget(true)}>Edit</button>
+                  <button className="btn btn-ghost btn-small" disabled={pending}
+                    onClick={() => run(() => clearTarget(c.id))}>Remove</button>
+                </div>
+              </div>
+            )}
+            {(!c.target || editingTarget) && (
+              <form className="stack" onSubmit={(e) => {
+                e.preventDefault();
+                run(async () => {
+                  const r = await setTarget({ categoryId: c.id, type: tType, amount: tAmount, date: tDate });
+                  if (r.ok) setEditingTarget(false);
+                  return r;
+                });
+              }}>
+                <label className="field">
+                  <span>Type</span>
+                  <select value={tType} onChange={(e) => setTType(e.target.value as typeof tType)}>
+                    <option value="set_aside">Set aside an amount each pay period</option>
+                    <option value="refill">Refill up to an amount</option>
+                    <option value="by_date">Have an amount by a date</option>
+                  </select>
+                </label>
+                <div className="inline-form">
+                  <span className="currency-input">
+                    <span aria-hidden>£</span>
+                    <input inputMode="decimal" placeholder="0.00" value={tAmount}
+                      onChange={(e) => setTAmount(e.target.value)} aria-label="Target amount" />
+                  </span>
+                  {tType === "by_date" && (
+                    <input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} aria-label="Target date" />
+                  )}
+                </div>
+                <div className="inline-form">
+                  <button className="btn btn-primary btn-small" disabled={pending || !tAmount}>Save target</button>
+                  {editingTarget && <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditingTarget(false)}>Cancel</button>}
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         <Link href={`/accounts/all?category=${c.id}&p=${periodKey}`} className="btn sheet-link">
           See this period&rsquo;s transactions

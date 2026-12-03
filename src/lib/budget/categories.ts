@@ -13,6 +13,9 @@ export interface AppCategory {
   ynab_category_id: string | null;
   credit_card_account_id: string | null;
   weekly: boolean;
+  target_type: "set_aside" | "refill" | "by_date" | null;
+  target_amount: number | null;
+  target_date: string | null;
 }
 export interface AppGroup {
   id: string;
@@ -26,13 +29,17 @@ export async function getCategoryTree(db: SupabaseClient) {
     db.from("category_groups").select("id,name,sort_order,hidden").order("sort_order").order("name"),
     db
       .from("categories")
-      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id,weekly")
+      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id,weekly,target_type,target_amount,target_date")
       .order("sort_order")
       .order("name"),
   ]);
   if (groups.error) throw new Error(groups.error.message);
   if (categories.error) throw new Error(categories.error.message);
-  return { groups: (groups.data ?? []) as AppGroup[], categories: (categories.data ?? []) as AppCategory[] };
+  const cats = ((categories.data ?? []) as AppCategory[]).map((c) => ({
+    ...c,
+    target_amount: c.target_amount == null ? null : Number(c.target_amount),
+  }));
+  return { groups: (groups.data ?? []) as AppGroup[], categories: cats };
 }
 
 /** Special value meaning "income to assign" when categorising. */

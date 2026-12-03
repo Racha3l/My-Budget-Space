@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
 import { RTA } from "@/lib/budget/categories";
 import { updateYnabTransactions, type YnabTransactionPatch } from "@/lib/ynab/client";
+import { formatMilliunits, parsePoundsInput } from "@/lib/money";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
@@ -96,6 +97,115 @@ export async function approveTransactions(ids: string[]): Promise<SaveResult> {
     return { ok: false, error: `YNAB didn't accept the change: ${e instanceof Error ? e.message : e}` };
   }
   await createAdminClient().from("transactions").update({ approved: true }).in("id", list.data);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const splitInput = z.object({
+  id: z.string().min(1).max(64),
+  parts: z.array(z.object({
+    category: z.union([z.literal(""), z.literal(RTA), z.uuid()]),
+    amount: z.string(),
+    memo: z.string().max(200),
+  })).min(2).max(20),
+});
+
+/**
+ * Splits an unsplit transaction across categories and saves it to YNAB.
+ * Amounts are entered as positive numbers; they take the transaction's sign.
+ */
+export async function splitTransaction(raw: z.input<typeof splitInput>): Promise<SaveResult> {
+  await requireUser();
+  const parsed = splitInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Add at least two parts." };
+  const { id, parts } = parsed.data;
+  const db = createAdminClient();
+
+  const [{ data: txn }, { data: existing }, { data: settings }, { data: cats }] = await Promise.all([
+    db.from("transactions").select("id,amount,approved,transfer_account_id").eq("id", id).single(),
+    db.from("subtransactions").select("id").eq("transaction_id", id).eq("deleted", false).limit(1),
+    db.from("settings").select("rta_ynab_category_id").eq("id", 1).single(),
+    db.from("categories").select("id,ynab_category_id"),
+  ]);
+  if (!txn) return { ok: false, error: "Transaction not found. Try syncing." };
+  if (existing?.length) return { ok: false, error: "This is already split." };
+  if (txn.transfer_account_id) return { ok: false, error: "Transfers can't be split." };
+
+  const sign = Number(txn.amount) < 0 ? -1 : 1;
+  const amounts = parts.map((p) => parsePoundsInput(p.amount));
+  if (amounts.some((a) => a === null || a <= 0)) return { ok: false, error: "Every part needs an amount above zero." };
+  const total = amounts.reduce((n, a) => n! + a!, 0)! * sign;
+  if (total !== Number(txn.amount)) {
+    return { ok: false, error: `The parts add up to ${formatMilliunits(total)}, but the transaction is ${formatMilliunits(Number(txn.amount))}.` };
+  }
+
+  const catById = new Map((cats ?? []).map((c) => [c.id as string, c.ynab_category_id as string | null]));
+  const appOnly: (string | null)[] = [];
+  const subtransactions = parts.map((p, i) => {
+    let category_id: string | null = null;
+    appOnly.push(null);
+    if (p.category === RTA) category_id = settings?.rta_ynab_category_id ?? null;
+    else if (p.category) {
+      category_id = catById.get(p.category) ?? null;
+      if (!category_id) appOnly[i] = p.category; // only exists in this app
+    }
+    return { amount: amounts[i]! * sign, category_id, memo: p.memo.trim() || null };
+  });
+
+  let updated;
+  try {
+    const res = await updateYnabTransactions(serverEnv.ynabBudgetId, [
+      { id, subtransactions, ...(txn.approved ? {} : { approved: true }) },
+    ]);
+    updated = res.data.transactions?.find((t) => t.id === id);
+  } catch (e) {
+    return { ok: false, error: `YNAB didn't accept the split: ${e instanceof Error ? e.message : e}` };
+  }
+
+  // Save YNAB's version straight away (with its new ids), so the screen updates now.
+  await db.from("transactions").update({
+    ynab_category_id: updated?.category_id ?? null,
+    app_category_id: null,
+    approved: true,
+  }).eq("id", id);
+  const subs = (updated?.subtransactions ?? []).filter((s) => !s.deleted);
+  if (subs.length) {
+    await db.from("subtransactions").upsert(subs.map((s, i) => ({
+      id: s.id,
+      transaction_id: id,
+      amount: s.amount,
+      memo: s.memo ?? null,
+      payee_id: s.payee_id ?? null,
+      ynab_category_id: s.category_id ?? null,
+      transfer_account_id: s.transfer_account_id ?? null,
+      deleted: false,
+      app_category_id: appOnly[i] ?? null,
+    })));
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/**
+ * Changes the categories of an existing split. YNAB's API can't edit an
+ * existing split, so this is kept in the app only.
+ */
+export async function recategoriseSplit(id: string, changes: { subId: string; category: string }[]): Promise<SaveResult> {
+  await requireUser();
+  const valid = z.array(z.object({ subId: z.string().min(1).max(64), category: z.union([z.literal(""), z.uuid()]) }))
+    .max(50).safeParse(changes);
+  if (!valid.success) return { ok: false, error: "Something went wrong. Refresh and try again." };
+  const db = createAdminClient();
+  const { data: subs } = await db.from("subtransactions").select("id,ynab_category_id").eq("transaction_id", id);
+  const { data: cats } = await db.from("categories").select("id,ynab_category_id");
+  const ynabOf = new Map((cats ?? []).map((c) => [c.id as string, c.ynab_category_id as string | null]));
+  for (const ch of valid.data) {
+    const sub = subs?.find((s) => s.id === ch.subId);
+    if (!sub) continue;
+    // Same as YNAB already says → no override needed.
+    const override = ch.category && ynabOf.get(ch.category) !== sub.ynab_category_id ? ch.category : null;
+    await db.from("subtransactions").update({ app_category_id: override }).eq("id", sub.id);
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }

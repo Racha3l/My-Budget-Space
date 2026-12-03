@@ -79,10 +79,30 @@ export interface YnabTransactionPatch {
   category_id?: string | null;
   memo?: string | null;
   approved?: boolean;
+  /** Turns an unsplit transaction into a split (YNAB can't edit existing splits). */
+  subtransactions?: { amount: number; category_id: string | null; memo: string | null }[];
+}
+
+export interface YnabUpdatedTransaction {
+  id: string;
+  category_id?: string | null;
+  approved: boolean;
+  memo?: string | null;
+  subtransactions?: {
+    id: string;
+    transaction_id: string;
+    amount: number;
+    memo?: string | null;
+    payee_id?: string | null;
+    category_id?: string | null;
+    transfer_account_id?: string | null;
+    deleted: boolean;
+  }[];
 }
 
 /**
- * Write-back to YNAB, deliberately limited to category, memo and approval.
+ * Write-back to YNAB, deliberately limited to category, memo, approval and
+ * splitting a transaction into categories.
  * Several transactions go in one request.
  */
 export function updateYnabTransactions(budgetId: string, patches: YnabTransactionPatch[]) {
@@ -91,7 +111,12 @@ export function updateYnabTransactions(budgetId: string, patches: YnabTransactio
     if ("category_id" in p) t.category_id = p.category_id;
     if ("memo" in p) t.memo = p.memo;
     if ("approved" in p) t.approved = p.approved;
+    if (p.subtransactions) t.subtransactions = p.subtransactions;
     return t;
   });
-  return ynabFetch("PATCH", `/budgets/${encodeURIComponent(budgetId)}/transactions`, { transactions });
+  return ynabFetch<{ data: { transactions?: YnabUpdatedTransaction[] } }>(
+    "PATCH",
+    `/budgets/${encodeURIComponent(budgetId)}/transactions`,
+    { transactions },
+  );
 }

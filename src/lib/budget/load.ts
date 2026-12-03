@@ -36,11 +36,46 @@ export async function getBudgetContext(db: SupabaseClient): Promise<BudgetContex
     startKey = current.key;
     await createAdminClient().from("settings").update({ budget_start_period: startKey }).eq("id", 1);
   }
-  const { groups, categories } = await getCategoryTree(db);
-  return { settings, payConfig, today, current, startKey, groups, categories };
+  let tree = await getCategoryTree(db);
+  if (tree.categories.length > 0 && (await ensureCardPaymentCategories(db, tree.categories))) {
+    tree = await getCategoryTree(db);
+  }
+  return { settings, payConfig, today, current, startKey, groups: tree.groups, categories: tree.categories };
+}
+
+const CARD_GROUP = "Credit Card Payments";
+
+/**
+ * Every credit card needs a payment category. Links one with the card's name
+ * in "Credit Card Payments", or creates it. Returns true if anything changed.
+ */
+async function ensureCardPaymentCategories(db: SupabaseClient, categories: AppCategory[]): Promise<boolean> {
+  const { data: cards } = await db.from("accounts").select("id,name")
+    .eq("type", "creditCard").eq("on_budget", true).eq("deleted", false);
+  const missing = (cards ?? []).filter((c) => !categories.some((x) => x.credit_card_account_id === c.id));
+  if (missing.length === 0) return false;
+  const admin = createAdminClient();
+  let { data: group } = await admin.from("category_groups").select("id").eq("name", CARD_GROUP).maybeSingle();
+  if (!group) {
+    ({ data: group } = await admin.from("category_groups").insert({ name: CARD_GROUP, sort_order: -1 }).select("id").single());
+  }
+  for (const card of missing) {
+    const sameName = categories.find((c) => c.group_id === group!.id && c.name === card.name && !c.credit_card_account_id);
+    if (sameName) await admin.from("categories").update({ credit_card_account_id: card.id }).eq("id", sameName.id);
+    else await admin.from("categories").insert({ group_id: group!.id, name: card.name, credit_card_account_id: card.id });
+  }
+  return true;
+}
+
+export interface CardInfo {
+  accountId: string;
+  name: string;
+  balance: number;
+  paymentCategoryId: string | null;
 }
 
 export interface LoadedBudget {
+  cards: CardInfo[];
   ctx: BudgetContext;
   period: PayPeriod;
   budget: PeriodBudget;
@@ -62,12 +97,18 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
   const startDate = periodByKey(startKey, payConfig).start;
 
   const [accountsRes, assignmentRows] = await Promise.all([
-    db.from("accounts").select("id,balance").eq("on_budget", true).eq("deleted", false),
+    db.from("accounts").select("id,name,type,balance").eq("on_budget", true).eq("deleted", false),
     fetchAll<{ period_key: string; category_id: string; amount: number }>((a, b) =>
       db.from("assignments").select("period_key,category_id,amount").range(a, b)),
   ]);
   const onBudget = new Map((accountsRes.data ?? []).map((a) => [a.id as string, Number(a.balance)]));
   const onBudgetIds = [...onBudget.keys()];
+  const cardAccounts = (accountsRes.data ?? []).filter((a) => a.type === "creditCard");
+  const isCard = new Set(cardAccounts.map((a) => a.id as string));
+  const paymentCategoryByCard = new Map(
+    categories.filter((c) => c.credit_card_account_id).map((c) => [c.credit_card_account_id!, c.id]),
+  );
+  const paymentCategoryIds = new Set(paymentCategoryByCard.values());
 
   type TxnRow = {
     id: string; account_id: string; date: string; amount: number;
@@ -93,9 +134,11 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
   const subsByTxn = new Map<string, SubRow[]>();
   for (const s of subs) subsByTxn.set(s.transaction_id, [...(subsByTxn.get(s.transaction_id) ?? []), s]);
 
-  // Money in on-budget accounts when the budget started.
-  let startingBalance = [...onBudget.values()].reduce((n, b) => n + b, 0);
-  for (const t of txns) startingBalance -= Number(t.amount);
+  // Money in on-budget bank accounts when the budget started. Card debt isn't
+  // subtracted: as in YNAB, you budget towards paying it off instead.
+  let startingBalance = 0;
+  for (const [id, balance] of onBudget) if (!isCard.has(id)) startingBalance += balance;
+  for (const t of txns) if (!isCard.has(t.account_id)) startingBalance -= Number(t.amount);
 
   const resolve = makeCategoryResolver(categories, settings.rta_ynab_category_id);
   const standingOrders = await getStandingOrderIds(db, settings, startDate);
@@ -108,6 +151,8 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
 
   const activity = new Map<string, AmountsByCategory>();
   const inflows = new Map<string, number>();
+  const cardActivity = new Map<string, Map<string, Map<string, number>>>();
+  const cardPayments = new Map<string, Map<string, number>>();
   const uncategorised = { count: 0, amount: 0 };
   let lastKey = targetKey;
 
@@ -118,12 +163,27 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
     if (standingOrders.has(t.id)) continue;
     const parts = subsByTxn.get(t.id) ?? [t];
     for (const part of parts) {
-      // Moving money between your own budget accounts isn't spending.
-      if (part.transfer_account_id && onBudget.has(part.transfer_account_id)) continue;
       const amount = Number(part.amount);
+      const onCard = isCard.has(t.account_id);
+      if (part.transfer_account_id && onBudget.has(part.transfer_account_id)) {
+        // A payment into a card from a bank account (seen from the card's side).
+        if (onCard && !isCard.has(part.transfer_account_id)) {
+          const byCard = cardPayments.get(key) ?? new Map<string, number>();
+          byCard.set(t.account_id, (byCard.get(t.account_id) ?? 0) + amount);
+          cardPayments.set(key, byCard);
+        }
+        // Any other move between your own budget accounts isn't spending.
+        continue;
+      }
       const cat = resolve(part);
       if (cat === RTA) inflows.set(key, (inflows.get(key) ?? 0) + amount);
-      else if (cat) addTo(activity, key, cat, amount);
+      else if (cat && onCard && paymentCategoryByCard.has(t.account_id) && !paymentCategoryIds.has(cat)) {
+        let byCat = cardActivity.get(key);
+        if (!byCat) cardActivity.set(key, (byCat = new Map()));
+        const byCard = byCat.get(cat) ?? new Map<string, number>();
+        byCard.set(t.account_id, (byCard.get(t.account_id) ?? 0) + amount);
+        byCat.set(cat, byCard);
+      } else if (cat) addTo(activity, key, cat, amount);
       else if (key === targetKey) {
         uncategorised.count++;
         uncategorised.amount += amount;
@@ -146,8 +206,17 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
       activity,
       inflows,
       startingBalance,
+      cardActivity,
+      cardPayments,
+      paymentCategoryByCard,
     },
     targetKey,
   );
-  return { ctx, period: periodByKey(targetKey, payConfig), budget, uncategorised };
+  const cards: CardInfo[] = cardAccounts.map((a) => ({
+    accountId: a.id as string,
+    name: a.name as string,
+    balance: Number(a.balance),
+    paymentCategoryId: paymentCategoryByCard.get(a.id as string) ?? null,
+  }));
+  return { ctx, period: periodByKey(targetKey, payConfig), budget, uncategorised, cards };
 }

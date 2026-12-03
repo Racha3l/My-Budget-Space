@@ -30,7 +30,7 @@ export interface TransactionView {
   isTransfer: boolean;
   /** False for transfers between budget accounts and for splits. */
   needsCategory: boolean;
-  subtransactions: { id: string; amount: number; memo: string | null; categoryName: string | null; payeeName: string | null }[];
+  subtransactions: { id: string; amount: number; memo: string | null; categoryId: string | null; categoryName: string | null; payeeName: string | null }[];
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
@@ -224,6 +224,7 @@ async function loadSubs(db: SupabaseClient, maps: Lookups, ids: string[]) {
       id: s.id,
       amount: Number(s.amount),
       memo: s.memo,
+      categoryId: maps.resolve(s),
       categoryName: categoryLabel(maps, s),
       payeeName: s.payee_id ? maps.payees.get(s.payee_id) ?? null : null,
     });

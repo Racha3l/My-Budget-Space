@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Money } from "@/components/Money";
 import { formatMilliunits } from "@/lib/money";
+import { assignForTargets } from "./actions";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
 
@@ -14,6 +15,11 @@ export interface CategoryView {
   assigned: number;
   activity: number;
   available: number;
+  creditOverspent?: number;
+  target?: { label: string; needed: number; underfunded: number; met: boolean } | null;
+  targetSettings?: { type: "set_aside" | "refill" | "by_date"; amount: string; date: string } | null;
+  /** Payment categories: the card's balance and how much of it isn't covered. */
+  card?: { balance: number; uncovered: number } | null;
 }
 export interface BudgetGroupView {
   id: string;
@@ -29,13 +35,39 @@ export interface PeriodView {
   currentKey: string;
 }
 
-export function availableClass(v: number) {
-  return v < 0 ? "pill neg" : v > 0 ? "pill pos" : "pill zero";
+export function availableClass(v: number, c?: Pick<CategoryView, "target" | "card">) {
+  if (v < 0) return "pill neg";
+  if ((c?.target && !c.target.met) || (c?.card && c.card.uncovered > 0)) return "pill under";
+  return v > 0 ? "pill pos" : "pill zero";
+}
+
+/** The small line under a category's name. */
+export function categoryNote(c: CategoryView): { text: string; tone?: "warn" | "neg" | "ok" } {
+  if (c.available < 0 && (c.creditOverspent ?? 0) > 0) {
+    const credit = c.creditOverspent!;
+    const cash = -c.available - credit;
+    return cash > 0
+      ? { text: `Overspent: ${formatMilliunits(cash)} comes off next pay period, ${formatMilliunits(credit)} on a card is added to card debt`, tone: "neg" }
+      : { text: `Overspent ${formatMilliunits(credit)} on a credit card: added to card debt`, tone: "neg" };
+  }
+  if (c.card) {
+    if (c.card.balance >= 0) return { text: "Card is paid off" , tone: "ok" };
+    return c.card.uncovered > 0
+      ? { text: `Card balance ${formatMilliunits(-c.card.balance)} · ${formatMilliunits(c.card.uncovered)} not covered`, tone: "warn" }
+      : { text: `Card balance ${formatMilliunits(-c.card.balance)} · fully covered`, tone: "ok" };
+  }
+  if (c.target) {
+    return c.target.met
+      ? { text: `Target met · assigned ${formatMilliunits(c.assigned)}`, tone: "ok" }
+      : { text: `${formatMilliunits(c.target.underfunded)} more needed this period`, tone: "warn" };
+  }
+  return { text: `Assigned ${formatMilliunits(c.assigned)}${c.activity !== 0 ? ` · Spent ${formatMilliunits(-c.activity)}` : ""}` };
 }
 
 export function BudgetView(props: {
   period: PeriodView;
   readyToAssign: number;
+  targetsUnderfunded: number;
   overspentLastPeriod: number;
   assignedInFuture: number;
   groups: BudgetGroupView[];
@@ -47,6 +79,8 @@ export function BudgetView(props: {
   const all = useMemo(() => groups.flatMap((g) => g.categories), [groups]);
   const overspent = all.filter((c) => c.available < 0);
   const open = all.find((c) => c.id === openId) ?? null;
+  const [assigning, startAssign] = useTransition();
+  const [assignMsg, setAssignMsg] = useState<string | null>(null);
 
   const rtaClass = readyToAssign > 0 ? "rta pos" : readyToAssign < 0 ? "rta neg" : "rta zero";
 
@@ -74,6 +108,16 @@ export function BudgetView(props: {
           {readyToAssign === 0 && "All money assigned"}
           {readyToAssign < 0 && "Assigned more than you have: take money back from a category"}
         </span>
+        {props.targetsUnderfunded > 0 && readyToAssign > 0 && (
+          <button className="btn btn-small rta-action" disabled={assigning}
+            onClick={() => startAssign(async () => {
+              const r = await assignForTargets(period.key);
+              setAssignMsg(r.ok ? r.message ?? null : r.error);
+            })}>
+            {assigning ? "Assigning…" : `Assign ${formatMilliunits(Math.min(props.targetsUnderfunded, readyToAssign))} to targets`}
+          </button>
+        )}
+        {assignMsg && <span className="small" role="status">{assignMsg}</span>}
         {(props.overspentLastPeriod > 0 || props.assignedInFuture !== 0) && (
           <span className="rta-detail small">
             {props.overspentLastPeriod > 0 && <>Includes −{formatMilliunits(props.overspentLastPeriod)} overspent last period. </>}
@@ -127,12 +171,9 @@ export function BudgetView(props: {
                   <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
                     <span className="cat-name">
                       {c.name}
-                      <span className="muted small block">
-                        Assigned {formatMilliunits(c.assigned)}
-                        {c.activity !== 0 && <> · Spent {formatMilliunits(-c.activity)}</>}
-                      </span>
+                      <CategoryNote c={c} />
                     </span>
-                    <span className={availableClass(c.available)}>{formatMilliunits(c.available)}</span>
+                    <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
                   </button>
                 </li>
               ))}
@@ -158,4 +199,10 @@ export function BudgetView(props: {
       )}
     </>
   );
+}
+
+export function CategoryNote({ c }: { c: CategoryView }) {
+  const note = categoryNote(c);
+  const cls = note.tone === "warn" ? "warn-text" : note.tone === "neg" ? "error-text" : note.tone === "ok" ? "ok-note" : "muted";
+  return <span className={`small block ${cls}`}>{note.text}</span>;
 }

@@ -181,7 +181,7 @@ a.card.hero { color: inherit; }
 .txn:active { background: var(--bg); }
 .txn-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .splits { padding-right: 0; }
-select, .inline-form input {
+select, .inline-form input, .split-part input {
   font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 12px; width: 100%;
   border: 1px solid var(--line); background: var(--surface); color: var(--text);
 }
@@ -296,3 +296,53 @@ select, .inline-form input {
 .summary-weeks li + li { border-top: 1px solid var(--line); }
 .ok-text { color: var(--pos); font-weight: 600; }
 .week-home { margin-bottom: 12px; margin-top: 12px; }
+
+/* Phase 4 */
+.pill.under { background: var(--warn-bg); color: var(--warn); }
+.ok-note { color: var(--pos); }
+.rta-action { margin-top: 8px; background: var(--surface); }
+.target-box { padding: 12px 14px; gap: 6px; }
+input[type="date"] { font: inherit; font-size: 16px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+
+/* Phase 4: split editor */
+.row { display: flex; gap: 8px; align-items: center; }
+.row > input { flex: 1; min-width: 0; width: auto; }
+.split-part .row > input:first-child { flex: 0 0 7.5em; }
+.row.between { justify-content: space-between; }
+.split-part { min-width: 0; border: 0; border-top: 1px solid var(--line); padding: 10px 0 0; margin: 0; display: grid; gap: 8px; }
+.split-part select { width: 100%; }
+button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; justify-self: start; }
+
+/* Phase 4: reports. Chart colours follow a validated single-hue palette. */
+:root { --viz-on: #257de0; --viz-off: #c9ccd6; --viz-hover: #9a9eb0; --viz-grid: #e7e7e7; --viz-base: #c2c2c2; --viz-track: #cce3fd; }
+@media (prefers-color-scheme: dark) {
+  :root { --viz-on: #338ced; --viz-off: #474b5c; --viz-hover: #6b7088; --viz-grid: #303030; --viz-base: #474747; --viz-track: #1f2d45; }
+}
+.period-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.period-nav .center { display: grid; text-align: center; }
+.meter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name value" "track track"; gap: 4px 12px; padding: 8px 6px; border-radius: 8px; }
+.meter-list li.on .meter-row, .meter-row:hover { background: var(--bg); }
+.meter-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter-value { grid-area: value; font-variant-numeric: tabular-nums; text-align: right; }
+.meter-track { grid-area: track; height: 8px; background: var(--viz-track); border-radius: 4px; overflow: hidden; }
+.meter-fill { display: block; height: 100%; background: var(--viz-on); border-radius: 0 4px 4px 0; }
+.report-filters { display: grid; gap: 8px; }
+.report-filters select { width: 100%; }
+.viz svg { display: block; overflow: visible; }
+.viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.viz-base { stroke: var(--viz-base); stroke-width: 1; }
+.viz-avg { stroke: var(--muted); stroke-width: 1.5; }
+.viz-tick { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.viz-tick-on { fill: var(--text); font-weight: 600; }
+.viz-bar-on { fill: var(--viz-on); }
+.viz-bar-off { fill: var(--viz-off); }
+.viz-bar-hover { fill: var(--viz-hover); }
+.viz-readout { margin: 0 0 4px; min-height: 1.4em; }
+.viz-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+.viz-key-avg { display: inline-block; width: 14px; height: 0; border-top: 1.5px solid var(--muted); }
+.viz-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.viz-table th, .viz-table td { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
+.viz-table td { text-align: right; }
+/* Long sheets (with a target) scroll: keep the title and Done button in view. */
+.sheet-header { position: sticky; top: -8px; z-index: 1; background: var(--bg); padding: 8px 0; margin-top: -8px; }

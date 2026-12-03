@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parsePoundsInput } from "@/lib/money";
+import { formatMilliunits, parsePoundsInput } from "@/lib/money";
+import { loadBudget } from "@/lib/budget/load";
+import { targetStatuses } from "@/lib/budget/target-status";
 import { importCategoriesFromYnab } from "@/lib/budget/import";
 import { RTA } from "@/lib/budget/categories";
 
@@ -154,4 +156,65 @@ export async function setWeekly(kind: "group" | "category", id: string, weekly: 
   const q = createAdminClient().from("categories").update({ weekly });
   const { error } = await (kind === "group" ? q.eq("group_id", id) : q.eq("id", id));
   return error ? { ok: false, error: error.message } : done();
+}
+
+const targetInput = z.object({
+  categoryId: z.uuid(),
+  type: z.enum(["set_aside", "refill", "by_date"]),
+  amount: z.string(),
+  date: z.string().optional(),
+});
+
+export async function setTarget(raw: z.input<typeof targetInput>): Promise<ActionResult> {
+  await requireUser();
+  const parsed = targetInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Something went wrong. Refresh and try again." };
+  const { categoryId, type, date } = parsed.data;
+  const amount = parsePoundsInput(parsed.data.amount);
+  if (amount === null || amount <= 0) return { ok: false, error: "Enter a target amount above zero." };
+  if (type === "by_date" && !/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return { ok: false, error: "Choose a date." };
+  const { error } = await createAdminClient().from("categories").update({
+    target_type: type,
+    target_amount: amount,
+    target_date: type === "by_date" ? date : null,
+  }).eq("id", categoryId);
+  return error ? { ok: false, error: error.message } : done();
+}
+
+export async function clearTarget(categoryId: string): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(categoryId).success) return { ok: false, error: "Not found." };
+  const { error } = await createAdminClient().from("categories")
+    .update({ target_type: null, target_amount: null, target_date: null }).eq("id", categoryId);
+  return error ? { ok: false, error: error.message } : done();
+}
+
+/**
+ * Assigns what targets still need this period, in budget order, until
+ * Ready to Assign runs out. Pass a category id to do just that one.
+ */
+export async function assignForTargets(period: string, onlyCategoryId?: string): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  if (!periodKey.safeParse(period).success) return { ok: false, error: "Something went wrong." };
+  const loaded = await loadBudget(supabase, period);
+  const statuses = targetStatuses(loaded.ctx.categories, loaded.budget, loaded.period, loaded.ctx.payConfig);
+
+  // Budget order: group order, then category order.
+  const groupOrder = new Map(loaded.ctx.groups.map((g, i) => [g.id, i]));
+  const ordered = [...loaded.ctx.categories]
+    .filter((c) => !c.hidden && (!onlyCategoryId || c.id === onlyCategoryId))
+    .sort((a, b) => (groupOrder.get(a.group_id)! - groupOrder.get(b.group_id)!) || a.sort_order - b.sort_order);
+
+  let money = Math.max(0, loaded.budget.readyToAssign);
+  let total = 0;
+  for (const c of ordered) {
+    const s = statuses.get(c.id);
+    if (!s || s.underfunded === 0 || money === 0) continue;
+    const amount = Math.min(s.underfunded, money);
+    await putAssigned(period, c.id, (loaded.budget.categories.get(c.id)?.assigned ?? 0) + amount);
+    money -= amount;
+    total += amount;
+  }
+  if (total === 0) return { ok: false, error: "Nothing to assign: targets are met, or there's no money in Ready to Assign." };
+  return done(`Assigned ${formatMilliunits(total)} to targets.`);
 }

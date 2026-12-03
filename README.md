@@ -5,10 +5,9 @@ the UK. Bank transactions come from **YNAB** (so YNAB's UK bank sync keeps
 working); the budget itself (categories, assigned money, pay periods) lives in
 this app's own database.
 
-> **Status: Phase 3 of 5.** YNAB sync, transactions, pay periods, the budget
-> screen and the weekly view work. Credit cards, targets, split editing and
-> reports (phase 4) come next. A complete beginner's deployment guide will
-> be added in Phase 5.
+> **Status: Phase 4 of 5.** YNAB sync, transactions, pay periods, the budget,
+> the weekly view, credit cards, targets, splits and reports work. Deployment
+> (and a complete beginner's guide to it) comes in Phase 5.
 
 ## Using it
 
@@ -44,6 +43,28 @@ this app's own database.
 - **Nudges.** The home screen warns when you're over pace or over the week's
   allowance, and for the first week after payday shows a summary of the last
   pay period (spent, left, weeks within budget).
+- **Credit cards** work like YNAB. Each card gets a category under *Credit Card
+  Payments* (created for you). When you buy something on the card in a category
+  that has money, that money moves into the card's payment category, ready to
+  pay the bill. If the category didn't have enough, the shortfall is card debt:
+  it isn't taken from Ready to Assign, and the card row shows how much of the
+  balance isn't covered. Paying the card from a bank account (a transfer in
+  YNAB) uses up the payment category.
+- **Targets.** Tap a category → *Target*. Three kinds:
+  *set aside* an amount every pay period; *refill up to* an amount (tops up
+  whatever is left over); or *have an amount by a date* (spread over the pay
+  periods until then). Categories short of their target get an amber "under"
+  pill. **Assign to targets** fills them all from Ready to Assign, in budget
+  order, until the money runs out.
+- **Splits.** On a transaction, tap **Split across categories**, then enter
+  the parts. The parts must add up to the total. The split is saved to YNAB.
+  YNAB's API can't change a split that already exists, so after that you can
+  change each part's category here, but those changes are kept in this app only.
+- **Reports** tab. *Spending by category* for any pay period, and *spending over
+  time* for the last 6 or 12 pay periods (all spending or one category, with a
+  table view). Spending is money out minus refunds; card purchases count when
+  you buy, and card payments, the standing order and income don't count.
+  Reports go back before your budget start, as far as YNAB has data.
 - **Bank holidays** come from gov.uk's official list (cached daily). If gov.uk
   can't be reached, the app uses the standard England & Wales rules.
 
@@ -68,7 +89,7 @@ this app's own database.
   is allowed every 20 seconds; and the app stops at 150 requests an hour (YNAB
   allows 200).
 - **Writes to YNAB** are limited to a transaction's category, memo and
-  approval (`updateYnabTransactions`).
+  approval, and splitting an unsplit transaction (`updateYnabTransactions`).
 - **Security.** Every page requires login. Only the email in `ALLOWED_EMAIL` can
   sign in. In the database, the signed-in user can read; only the server
   (using the service-role key) can write.
@@ -145,15 +166,17 @@ src/
   proxy.ts                 Redirects anyone not signed in to /login
   app/
     login/                 Sign-in page
-    (app)/                 Signed-in pages: home, budget, accounts,
-                           transactions, settings
+    (app)/                 Signed-in pages: home, budget, reports,
+                           accounts, transactions, settings
     actions.ts             "Sync now" server action
     manifest.ts            PWA manifest (installable on your phone)
   lib/
     ynab/                  YNAB client, delta sync, rate limiting (server-only)
     dates/                 Pay periods and bank holidays (pure, fully tested)
     weeks/                 Weeks, allowance, pace, standing-order detection
-    budget/                Budget maths (pure, tested), loading, category import
+    budget/                Budget maths incl. credit cards and targets (pure,
+                           tested), loading, category import
+    reports/               Spending by category / over time (maths tested)
     supabase/              Database clients
     data.ts                Reads accounts/transactions for the pages
 supabase/migrations/       Database tables

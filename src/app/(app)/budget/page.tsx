@@ -7,6 +7,8 @@ import { BudgetView, type BudgetGroupView } from "./BudgetView";
 import { ImportButton } from "./ImportButton";
 import { WeekPage } from "./WeekPage";
 import { standingOrderDays, weeklyAllowance } from "@/lib/weeks/weeks";
+import { targetStatuses } from "@/lib/budget/target-status";
+import { milliunitsToInput } from "@/lib/money";
 
 export const metadata = { title: "Budget" };
 
@@ -18,7 +20,7 @@ export default async function BudgetPage({
   const { p, view, w } = await searchParams;
   const { supabase } = await requireUser();
   if (view === "week") return <WeekPage db={supabase} start={w} />;
-  const { ctx, period, budget, uncategorised } = await loadBudget(supabase, p);
+  const { ctx, period, budget, uncategorised, cards } = await loadBudget(supabase, p);
 
   if (ctx.categories.length === 0) {
     return (
@@ -37,6 +39,8 @@ export default async function BudgetPage({
     );
   }
 
+  const targets = targetStatuses(ctx.categories, budget, period, ctx.payConfig);
+  const isCurrent = period.key === ctx.current.key;
   const groups: BudgetGroupView[] = ctx.groups
     .filter((g) => !g.hidden)
     .map((g) => ({
@@ -44,7 +48,23 @@ export default async function BudgetPage({
       name: g.name,
       categories: ctx.categories
         .filter((c) => c.group_id === g.id && !c.hidden)
-        .map((c) => ({ id: c.id, name: c.name, ...budget.categories.get(c.id)! })),
+        .map((c) => {
+          const cp = budget.categories.get(c.id)!;
+          const card = cards.find((k) => k.paymentCategoryId === c.id);
+          return {
+            id: c.id,
+            name: c.name,
+            ...cp,
+            target: targets.get(c.id) ?? null,
+            targetSettings: c.target_type
+              ? { type: c.target_type, amount: milliunitsToInput(c.target_amount ?? 0), date: c.target_date ?? "" }
+              : null,
+            // Only meaningful for today's balance, so only shown in the current period.
+            card: card && isCurrent
+              ? { balance: card.balance, uncovered: Math.max(0, -card.balance - cp.available) }
+              : null,
+          };
+        }),
     }))
     .filter((g) => g.categories.length > 0);
 
@@ -63,6 +83,7 @@ export default async function BudgetPage({
         currentKey: ctx.current.key,
       }}
       readyToAssign={budget.readyToAssign}
+      targetsUnderfunded={[...targets.values()].reduce((n, t) => n + t.underfunded, 0)}
       overspentLastPeriod={budget.overspentLastPeriod}
       assignedInFuture={budget.assignedInFuture}
       groups={groups}
