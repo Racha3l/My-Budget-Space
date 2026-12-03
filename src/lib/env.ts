@@ -19,8 +19,12 @@ export const serverEnv = {
   get ynabBudgetId() {
     return process.env.YNAB_BUDGET_ID || "last-used";
   },
-  /** Lets tests point the app at a fake YNAB server. */
+  /**
+   * Lets local tests point the app at a fake YNAB server. Ignored on Vercel,
+   * so a stray setting can never send your token anywhere but YNAB.
+   */
   get ynabApiBase() {
+    if (process.env.VERCEL) return "https://api.ynab.com/v1";
     return process.env.YNAB_API_BASE || "https://api.ynab.com/v1";
   },
   get supabaseServiceRoleKey() {
