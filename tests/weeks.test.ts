@@ -129,3 +129,21 @@ describe("standing order detection", () => {
     expect(ids.size).toBe(0);
   });
 });
+
+describe("Monday standing order", () => {
+  const MONDAY = 1;
+  it("weeks run Monday to Sunday", () => {
+    expect(weekFor("2026-12-03", MONDAY)).toEqual({ start: "2026-11-30", end: "2026-12-06" });
+  });
+  it("still recognises it when a bank holiday delays it to Tuesday (Easter Monday 2027)", () => {
+    const ids = findStandingOrderPairs([
+      { id: "o", account_id: "bills", date: "2027-03-30", amount: -90_000, transfer_account_id: null },
+      { id: "i", account_id: "spend", date: "2027-03-30", amount: 90_000, transfer_account_id: null },
+    ], "bills", "spend");
+    expect(ids.size).toBe(2);
+  });
+  it("10 Dec 2026 – 7 Jan 2027 has 4 Mondays", () => {
+    expect(standingOrderDays(periodByKey("2026-12", cfg), MONDAY))
+      .toEqual(["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]);
+  });
+});
