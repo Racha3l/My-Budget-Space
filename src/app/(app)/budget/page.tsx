@@ -6,6 +6,7 @@ import { formatShort } from "@/lib/dates/iso";
 import { BudgetView, type BudgetGroupView } from "./BudgetView";
 import { ImportButton } from "./ImportButton";
 import { WeekPage } from "./WeekPage";
+import { BillsPage } from "./BillsPage";
 import { standingOrderDays, weeklyAllowance } from "@/lib/weeks/weeks";
 import { targetStatuses } from "@/lib/budget/target-status";
 import { milliunitsToInput } from "@/lib/money";
@@ -20,6 +21,7 @@ export default async function BudgetPage({
   const { p, view, w } = await searchParams;
   const { supabase } = await requireUser();
   if (view === "week") return <WeekPage db={supabase} start={w} />;
+  if (view === "bills") return <BillsPage db={supabase} periodKey={p} />;
   const { ctx, period, budget, uncategorised, cards } = await loadBudget(supabase, p);
 
   if (ctx.categories.length === 0) {
