@@ -66,12 +66,12 @@ emails, GitHub, or anywhere public.**
    `https://abcdefgh.supabase.co`. → your note, as `NEXT_PUBLIC_SUPABASE_URL`.
 2. Open **Project Settings** → **API Keys**.
    - The **Publishable key** (starts `sb_publishable_`) → your note, as
-     `NEXT_PUBLIC_SUPABASE_ANON_KEY`. This one isn't secret.
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. This one isn't secret.
    - Under **Secret keys**, click the eye icon and copy the key (starts
      `sb_secret_`) → your note, as `SUPABASE_SERVICE_ROLE_KEY`. **Secret.**
 
    (Older projects may show *anon* and *service_role* keys under **Legacy API
-   keys** instead. Those work too: anon → `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   keys** instead. Those work too: anon → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
    service_role → `SUPABASE_SERVICE_ROLE_KEY`.)
 
 ### 4. Get your YNAB token
@@ -101,7 +101,7 @@ open the right one in YNAB and copy the long id from the address bar
    | Name | Value |
    | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` | from step 3 |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | from step 3 |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | from step 3 |
    | `SUPABASE_SERVICE_ROLE_KEY` | from step 3 (secret) |
    | `ALLOWED_EMAIL` | the email you created your login with in step 2 |
    | `YNAB_ACCESS_TOKEN` | from step 4 (secret) |
@@ -261,7 +261,7 @@ You need **Node.js 22 or newer** and **Docker Desktop** (for a local database).
    ```bash
    cp .env.example .env.local
    ```
-   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and
      `SUPABASE_SERVICE_ROLE_KEY` come from step 2.
    - `ALLOWED_EMAIL` is your email address.
    - `YNAB_ACCESS_TOKEN`: in YNAB, open **Account Settings → Developer
@@ -298,7 +298,7 @@ npm run typecheck
 | Name | Secret? | Where it comes from |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | no | Supabase → Connect (Project URL) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | no | Supabase → Project Settings → API Keys (publishable, or legacy anon) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | no | Supabase → Project Settings → API Keys (publishable, or legacy anon) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **yes** | Supabase → Project Settings → API Keys (secret, or legacy service_role) |
 | `ALLOWED_EMAIL` | no | Your email address |
 | `YNAB_ACCESS_TOKEN` | **yes** | YNAB → Account Settings → Developer Settings |

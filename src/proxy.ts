@@ -9,11 +9,11 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
     // A clear message instead of a crash, e.g. if Vercel's variables aren't set.
     return new NextResponse(
-      "Pound Planner isn't set up yet: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is missing. See README.md, step 4.",
+      "Pound Planner isn't set up yet: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing. See README.md, step 5.",
       { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } },
     );
   }
