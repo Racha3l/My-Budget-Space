@@ -128,6 +128,23 @@ export async function setHidden(kind: "group" | "category", id: string, hidden: 
   return error ? { ok: false, error: error.message } : done();
 }
 
+/**
+ * Deletes a category for good. Money assigned to it goes back to Ready to
+ * Assign and its transactions become uncategorised. Card payment categories
+ * can't be deleted.
+ */
+export async function deleteCategory(id: string): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Not found." };
+  const db = createAdminClient();
+  const { data: cat } = await db.from("categories").select("name, credit_card_account_id").eq("id", id).maybeSingle();
+  if (!cat) return { ok: false, error: "Not found." };
+  if (cat.credit_card_account_id) return { ok: false, error: "Credit card payment categories can't be deleted. Hide it instead." };
+  const { error } = await db.from("categories").delete().eq("id", id);
+  if (error) return { ok: false, error: "Couldn't delete it. Try again." };
+  return done(`Deleted ${cat.name}`);
+}
+
 /** Moves a group or category one place up or down. */
 export async function reorder(kind: "group" | "category", id: string, direction: -1 | 1): Promise<ActionResult> {
   await requireUser();

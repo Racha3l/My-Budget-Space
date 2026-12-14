@@ -23,7 +23,7 @@ export default async function CategoriesPage() {
         groups={groups.map((g) => ({
           ...g,
           categories: categories.filter((c) => c.group_id === g.id).map((c) => ({
-            id: c.id, name: c.name, hidden: c.hidden, linked: Boolean(c.ynab_category_id), weekly: c.weekly,
+            id: c.id, name: c.name, hidden: c.hidden, linked: Boolean(c.ynab_category_id), weekly: c.weekly, card: Boolean(c.credit_card_account_id),
           })),
         }))}
       />

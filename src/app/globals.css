@@ -256,7 +256,7 @@ select, .inline-form input, .split-part input {
 .editor-group { display: flex; align-items: center; justify-content: space-between; margin: 20px 4px 8px; gap: 8px; }
 .editor-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 16px; min-height: 52px; }
 .editor-row .inline-form, .editor-group .inline-form { flex: 1; }
-.editor-name { flex: 1; text-align: left; font: inherit; background: none; border: 0; color: inherit; padding: 8px 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.editor-name { flex: 1; text-align: left; font: inherit; background: none; border: 0; color: inherit; padding: 8px 0; cursor: pointer; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .editor-name.strong { font-weight: 700; }
 .editor-tools { display: flex; gap: 2px; }
 .editor-tools button {
@@ -387,3 +387,14 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .tools-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
 .with-extra .cat-cols { padding-right: 86px; }
 .with-extra .cat-cols .cat-assigned { min-width: 60px; }
+
+/* Hide / delete category */
+.danger-text { color: var(--neg) !important; }
+.confirm-box { border: 1px solid var(--neg); border-radius: 12px; padding: 12px; }
+
+@media (max-width: 430px) {
+  .editor-row { flex-wrap: wrap; }
+  .editor-row .editor-name { flex: 1 0 auto; max-width: 100%; overflow-wrap: normal; }
+  .editor-row .editor-tools { margin-left: auto; }
+  .editor-tools button { min-width: 34px; padding-left: 6px; padding-right: 6px; }
+}

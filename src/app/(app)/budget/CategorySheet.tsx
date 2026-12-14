@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { assignForTargets, clearTarget, moveMoney, setAssigned, setCategoryHome, setTarget, type ActionResult } from "./actions";
+import { assignForTargets, clearTarget, deleteCategory, moveMoney, setAssigned, setCategoryHome, setHidden, setTarget, type ActionResult } from "./actions";
 import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
 
 const HOMES: { value: CategoryHome; label: string }[] = [
@@ -31,6 +31,7 @@ export function CategorySheet(props: {
   const [tAmount, setTAmount] = useState(c.targetSettings?.amount ?? "");
   const [tDate, setTDate] = useState(c.targetSettings?.date ?? "");
   const [editingTarget, setEditingTarget] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -242,6 +243,37 @@ export function CategorySheet(props: {
         <Link href={`/accounts/all?category=${c.id}&p=${periodKey}`} className="btn sheet-link">
           See this period&rsquo;s transactions
         </Link>
+
+        <section className="sheet-section stack">
+          <h3>Don&rsquo;t need it?</h3>
+          <button type="button" className="btn" disabled={pending} onClick={() => run(() => setHidden("category", c.id, true), true)}>
+            Hide category
+          </button>
+          <p className="muted small">
+            Hidden categories keep their money and history. Bring one back from{" "}
+            <Link href="/budget/categories" className="link">Edit categories</Link> (tick &ldquo;Show hidden&rdquo;).
+          </p>
+          {c.movable !== false && (
+            confirmDelete ? (
+              <div className="confirm-box stack">
+                <p className="small">
+                  Delete <strong>{c.name}</strong> for good? Money assigned to it in any pay period goes back to
+                  Ready to Assign, and its transactions become uncategorised. This can&rsquo;t be undone.
+                </p>
+                <div className="inline-form">
+                  <button type="button" className="btn danger" disabled={pending} onClick={() => run(() => deleteCategory(c.id), true)}>
+                    Yes, delete it
+                  </button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-ghost danger-text" disabled={pending} onClick={() => setConfirmDelete(true)}>
+                Delete category…
+              </button>
+            )
+          )}
+        </section>
       </div>
     </div>
   );
