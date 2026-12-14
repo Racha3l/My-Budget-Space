@@ -14,6 +14,9 @@ export type { CategoryHome };
 export interface CategoryView {
   id: string;
   name: string;
+  /** The group it's in (for "Name and group" in the category sheet). */
+  groupId?: string;
+  groupName?: string;
   home?: CategoryHome;
   /** False for credit card payment categories, which stay in the pay period view. */
   movable?: boolean;

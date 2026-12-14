@@ -10,6 +10,7 @@ import { SkipBillButton } from "./SkipBillButton";
 import { AddBillButton, BillEditButton, ShowAgainButton } from "./BillEditor";
 import { CategorySection } from "./CategorySection";
 import { AddCategoriesButton } from "./AddCategoriesButton";
+import { PaymentCategoryButton, type PickCategory } from "./PaymentCategoryButton";
 import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
 
 /** Money going out of the Bills account in a pay period: paid, and still to come. */
@@ -49,6 +50,10 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   const href = (k: string) => `/budget?view=bills&p=${k}`;
   const upcomingBills = data.upcoming.filter((u) => u.kind === "bill");
   const regular = data.upcoming.filter((u) => u.kind === "regular");
+  // Every category, for changing a payment's category.
+  const pickChoices: PickCategory[] = views.groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
+  const hasPayments = upcomingBills.length > 0 || so.left.length > 0 || regular.length > 0 || data.skipped.length > 0
+    || !data.isFuture || data.notBills.length > 0 || data.hidden.length > 0;
 
   return (
     <>
@@ -83,14 +88,27 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
 
       {inBudget && (
         <>
-          <h2 className="section-title">Bill categories</h2>
+          <h2 className="part-title">Bill categories</h2>
+          <p className="muted small scope-note">
+            Budget categories: where you set money aside for bills. Sorted by the day they go out. Tap one to assign
+            money, set its day, rename it or move it to another group. ✕ takes it out of Bills.
+          </p>
           {billGroups.length > 0 ? (
             <>
-              <p className="muted small scope-note">Sorted by the day they go out. Tap one to assign money or set its day. ✕ takes it out of Bills.</p>
               <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills />
             </>
           ) : <p className="muted small">No categories in Bills yet.</p>}
           <div className="tools-row"><AddCategoriesButton home="bills" choices={views.choices} /></div>
+        </>
+      )}
+
+      {hasPayments && (
+        <>
+          <h2 className="part-title">Payments from {data.accountName}</h2>
+          <p className="muted small scope-note">
+            The actual money going out of your bank account. Each payment is counted in a category: tap the
+            category under a payment to change it.
+          </p>
         </>
       )}
 
@@ -113,7 +131,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
                     {u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
-                    {u.category ? ` · ${u.category}` : ""}
+                    {u.category ? ` · last time in ${u.category}` : ""}
                     {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
                   </span>
                 </span>
@@ -138,7 +156,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className="muted small">
                     Usually {formatMilliunits(u.typical!)} a pay period{u.paidSoFar ? `, ${formatMilliunits(u.paidSoFar)} so far` : ""}
-                    {u.category ? ` · ${u.category}` : ""}
+                    {u.category ? ` · in ${u.category}` : ""}
                   </span>
                 </span>
                 <span className="row-end">
@@ -190,13 +208,16 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
               )}
               {data.paid.map((b) => (
                 <li key={b.id} className="bill-row">
-                  <Link href={`/transactions/${b.id}`} className="row-link">
-                    <span className="stack-tight">
-                      <span>{b.label}</span>
-                      <span className="muted small">{formatDay(b.date)}{b.category ? ` · ${b.category}` : ""}</span>
-                    </span>
-                    <span className="money">{formatMilliunits(b.amount)}</span>
-                  </Link>
+                  <div className="pay-main">
+                    <Link href={`/transactions/${b.id}`} className="row-link">
+                      <span className="stack-tight">
+                        <span>{b.label}</span>
+                        <span className="muted small">{formatDay(b.date)}</span>
+                      </span>
+                      <span className="money">{formatMilliunits(b.amount)}</span>
+                    </Link>
+                    <PaymentCategory b={b} choices={pickChoices} />
+                  </div>
                   <BillEditButton bill={{ key: b.key, label: b.label, kind: "paid" }} />
                 </li>
               ))}
@@ -210,14 +231,15 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
           <h2 className="section-title">Not bills</h2>
           <ul className="card list">
             {data.notBills.map((b) => (
-              <li key={b.id}>
+              <li key={b.id} className="pay-main">
                 <Link href={`/transactions/${b.id}`} className="row-link">
                   <span className="stack-tight">
                     <span>{b.label}</span>
-                    <span className="muted small">{formatShort(b.date)} · went out of {data.accountName}, not counted above</span>
+                    <span className="muted small">{formatShort(b.date)} · not counted in the totals above</span>
                   </span>
                   <span className="money muted">{formatMilliunits(b.amount)}</span>
                 </Link>
+                <PaymentCategory b={b} choices={pickChoices} />
               </li>
             ))}
             {data.hidden.map((h) => (
@@ -246,5 +268,21 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         take something that isn&rsquo;t a bill out of Bills for good.
       </p>
     </>
+  );
+}
+
+/** Under a payment: its category, as a button to change it (splits open the payment instead). */
+function PaymentCategory({ b, choices }: {
+  b: { id: string; label: string; category: string | null; categoryEdit?: "id" | "split" | "none"; categoryId?: string };
+  choices: PickCategory[];
+}) {
+  if (b.categoryEdit === "none") return <span className="pay-cat muted small">Transfer · no category needed</span>;
+  if (b.categoryEdit === "split") {
+    return <Link href={`/transactions/${b.id}`} className="pay-cat cat-chip">Split across categories <span aria-hidden>›</span></Link>;
+  }
+  return (
+    <span className="pay-cat">
+      <PaymentCategoryButton transactionId={b.id} payee={b.label} categoryId={b.categoryId ?? ""} categoryName={b.category} choices={choices} />
+    </span>
   );
 }

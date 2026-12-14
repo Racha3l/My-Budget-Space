@@ -20,6 +20,10 @@ export interface BillOut {
   key: string;
   label: string;
   category: string | null;
+  /** How the category can be changed: "id" (with categoryId), "split" or "none" (a transfer). */
+  categoryEdit?: "id" | "split" | "none";
+  /** The app category ("rta" for Ready to Assign, "" for none). */
+  categoryId?: string;
 }
 
 export interface PeriodBills {

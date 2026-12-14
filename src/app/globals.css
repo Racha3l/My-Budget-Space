@@ -407,3 +407,17 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 
 .icon-x { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.85rem; cursor: pointer; }
 .icon-x:disabled { opacity: 0.5; }
+
+/* Bills tab: categories (budget) vs payments (bank) */
+.part-title { font-size: 1.05rem; font-weight: 700; margin: 28px 4px 4px; }
+.pay-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pay-main > .row-link { padding-bottom: 4px; min-height: 0; }
+.pay-cat { display: block; padding: 0 16px 12px; }
+a.pay-cat.cat-chip { margin: 0 16px 12px; padding: 4px 10px; }
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  font: inherit; font-size: 0.8rem; font-weight: 500; color: var(--brand);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 999px;
+  padding: 4px 10px; cursor: pointer; overflow-wrap: anywhere; text-align: left;
+}
+.pick-row.on { font-weight: 600; }

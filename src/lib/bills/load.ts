@@ -64,6 +64,11 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
     return y && !/^(uncategori[sz]ed|split)/i.test(y) ? y : null;
   };
 
+  const categoryIdOf = (r: Row) => {
+    const id = resolve(r);
+    return id === RTA ? "rta" : id ?? "";
+  };
+
   const standingOrders: { id: string; date: string; amount: number }[] = [];
   const bills: BillOut[] = [];
   for (const r of rows) {
@@ -83,6 +88,8 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
         : r.payee_id ? `payee:${r.payee_id}` : `import:${(r.import_payee_name ?? "").toLowerCase()}`,
       label: to ? `Transfer to ${to.name}` : payeeName,
       category: r.transfer_account_id ? null : categoryOf(r),
+      categoryEdit: r.transfer_account_id ? "none" : splitIds.has(r.id) ? "split" : "id",
+      categoryId: categoryIdOf(r),
     });
   }
 

@@ -128,6 +128,24 @@ export async function renameItem(kind: "group" | "category", id: string, nameTex
   return error ? { ok: false, error: error.message } : done();
 }
 
+/** Moves a category into another group (at the bottom of it). Card payment categories stay put. */
+export async function moveCategoryToGroup(categoryId: string, groupId: string): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(categoryId).success || !uuid.safeParse(groupId).success) return { ok: false, error: "Not found." };
+  const db = createAdminClient();
+  const [{ data: cat }, { data: group }, { data: last }] = await Promise.all([
+    db.from("categories").select("group_id,credit_card_account_id").eq("id", categoryId).maybeSingle(),
+    db.from("category_groups").select("id").eq("id", groupId).maybeSingle(),
+    db.from("categories").select("sort_order").eq("group_id", groupId).order("sort_order", { ascending: false }).limit(1),
+  ]);
+  if (!cat || !group) return { ok: false, error: "That category or group no longer exists." };
+  if (cat.credit_card_account_id) return { ok: false, error: "Credit card payment categories stay in their own group." };
+  if (cat.group_id === groupId) return { ok: true };
+  const { error } = await db.from("categories")
+    .update({ group_id: groupId, sort_order: (last?.[0]?.sort_order ?? -1) + 1 }).eq("id", categoryId);
+  return error ? { ok: false, error: error.message } : done();
+}
+
 export async function setHidden(kind: "group" | "category", id: string, hidden: boolean): Promise<ActionResult> {
   await requireUser();
   if (!uuid.safeParse(id).success) return { ok: false, error: "Not found." };

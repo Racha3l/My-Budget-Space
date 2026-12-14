@@ -34,6 +34,8 @@ export async function loadBudgetViews(db: SupabaseClient, periodKey?: string) {
           return {
             id: c.id,
             name: c.name,
+            groupId: g.id,
+            groupName: g.name,
             ...cp,
             home: homeOf(c),
             dueDay: c.due_day,

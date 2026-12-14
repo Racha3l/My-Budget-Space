@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { assignForTargets, clearTarget, deleteCategory, moveMoney, setAssigned, setCategoryHome, setDueDay, setHidden, setTarget, type ActionResult } from "./actions";
+import { assignForTargets, clearTarget, deleteCategory, moveCategoryToGroup, moveMoney, renameItem, setAssigned, setCategoryHome, setDueDay, setHidden, setTarget, type ActionResult } from "./actions";
 import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
 
 const HOMES: { value: CategoryHome; label: string }[] = [
@@ -33,6 +33,8 @@ export function CategorySheet(props: {
   const [editingTarget, setEditingTarget] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dueDay, setDueDayText] = useState(c.dueDay ? String(c.dueDay) : "");
+  const [nameText, setNameText] = useState(c.name);
+  const [groupId, setGroupId] = useState(c.groupId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -58,6 +60,19 @@ export function CategorySheet(props: {
     });
 
   const others = all.filter((o) => o.id !== c.id);
+  // Every group on screen, in order, for "Move to group".
+  // (not the credit card payments group, which only holds card categories).
+  const groupOptions = [...new Map(all.filter((o) => o.groupId && o.movable !== false).map((o) => [o.groupId!, o.groupName ?? ""])).entries()];
+  const saveNameAndGroup = async (): Promise<ActionResult> => {
+    const trimmed = nameText.trim();
+    if (trimmed && trimmed !== c.name) {
+      const r = await renameItem("category", c.id, trimmed);
+      if (!r.ok) return r;
+    }
+    if (groupId && groupId !== c.groupId) return moveCategoryToGroup(c.id, groupId);
+    return { ok: true };
+  };
+  const nameOrGroupChanged = (nameText.trim() !== "" && nameText.trim() !== c.name) || (groupId !== "" && groupId !== (c.groupId ?? ""));
   const sources = others.filter((o) => o.available > 0).sort((a, b) => b.available - a.available);
   const overspend = c.available < 0 ? -c.available : 0;
 
@@ -213,6 +228,25 @@ export function CategorySheet(props: {
             )}
           </section>
         )}
+
+        <section className="sheet-section">
+          <h3>Name and group</h3>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); run(saveNameAndGroup); }}>
+            <label className="field">
+              <span className="small muted">Name</span>
+              <input value={nameText} onChange={(e) => setNameText(e.target.value)} maxLength={80} aria-label="Category name" />
+            </label>
+            {c.movable !== false && groupOptions.length > 1 && (
+              <label className="field">
+                <span className="small muted">Group</span>
+                <select value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Group">
+                  {groupOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+            )}
+            {nameOrGroupChanged && <button className="btn btn-small" disabled={pending}>Save</button>}
+          </form>
+        </section>
 
         {c.home && c.movable !== false && (
           <section className="sheet-section">
