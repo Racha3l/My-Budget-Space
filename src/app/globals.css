@@ -350,3 +350,12 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 /* Bills view */
 .stack-tight { display: grid; gap: 2px; min-width: 0; }
 .stack-tight > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Budget list: Assigned and Available columns */
+.cat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+.cat-assigned { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cat-available { min-width: 84px; text-align: right; }
+.cat-cols { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 8px 16px; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.cat-total { text-transform: none; letter-spacing: 0; font-size: 0.85rem; font-weight: 600; color: var(--text, inherit); font-variant-numeric: tabular-nums; }
+.cat-total .cat-available { padding-right: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

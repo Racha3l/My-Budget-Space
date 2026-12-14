@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Money } from "@/components/Money";
 import { formatMilliunits } from "@/lib/money";
 import { assignForTargets } from "./actions";
 import { CategorySheet } from "./CategorySheet";
@@ -58,10 +57,10 @@ export function categoryNote(c: CategoryView): { text: string; tone?: "warn" | "
   }
   if (c.target) {
     return c.target.met
-      ? { text: `Target met · assigned ${formatMilliunits(c.assigned)}`, tone: "ok" }
+      ? { text: "Target met", tone: "ok" }
       : { text: `${formatMilliunits(c.target.underfunded)} more needed this period`, tone: "warn" };
   }
-  return { text: `Assigned ${formatMilliunits(c.assigned)}${c.activity !== 0 ? ` · Spent ${formatMilliunits(-c.activity)}` : ""}` };
+  return { text: c.activity !== 0 ? `Spent ${formatMilliunits(-c.activity)}` : "" };
 }
 
 export function BudgetView(props: {
@@ -159,13 +158,16 @@ export function BudgetView(props: {
 
       {groups.map((g) => {
         const total = g.categories.reduce((n, c) => n + c.available, 0);
+        const assignedTotal = g.categories.reduce((n, c) => n + c.assigned, 0);
         return (
           <section key={g.id}>
-            <h2 className="section-title split-row">
-              <span>{g.name}</span>
-              <span className="normal-case"><Money value={total} /></span>
-            </h2>
+            <h2 className="section-title">{g.name}</h2>
             <ul className="card list">
+              <li className="cat-cols" aria-hidden="true">
+                <span />
+                <span className="cat-assigned">Assigned</span>
+                <span className="cat-available">Available</span>
+              </li>
               {g.categories.map((c) => (
                 <li key={c.id}>
                   <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
@@ -173,10 +175,22 @@ export function BudgetView(props: {
                       {c.name}
                       <CategoryNote c={c} />
                     </span>
-                    <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
+                    <span className="cat-assigned">
+                      <span className="sr-only">Assigned </span>
+                      {formatMilliunits(c.assigned)}
+                    </span>
+                    <span className="cat-available">
+                      <span className="sr-only">Available </span>
+                      <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
+                    </span>
                   </button>
                 </li>
               ))}
+              <li className="cat-cols cat-total">
+                <span>Total</span>
+                <span className="cat-assigned">{formatMilliunits(assignedTotal)}</span>
+                <span className="cat-available">{formatMilliunits(total)}</span>
+              </li>
             </ul>
           </section>
         );
@@ -204,5 +218,6 @@ export function BudgetView(props: {
 export function CategoryNote({ c }: { c: CategoryView }) {
   const note = categoryNote(c);
   const cls = note.tone === "warn" ? "warn-text" : note.tone === "neg" ? "error-text" : note.tone === "ok" ? "ok-note" : "muted";
+  if (!note.text) return null;
   return <span className={`small block ${cls}`}>{note.text}</span>;
 }
