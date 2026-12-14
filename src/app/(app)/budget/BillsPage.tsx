@@ -4,6 +4,7 @@ import { loadBills } from "@/lib/bills/load";
 import { formatShort } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
+import { SkipBillButton } from "./SkipBillButton";
 
 /** Money going out of the Bills account in a pay period: paid, and still to come. */
 export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodKey?: string }) {
@@ -82,7 +83,10 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                     {u.category ? ` · ${u.category}` : ""}
                   </span>
                 </span>
-                <span className="money">{formatMilliunits(u.amount)}</span>
+                <span className="row-end">
+                  <span className="money">{formatMilliunits(u.amount)}</span>
+                  <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
+                </span>
               </li>
             ))}
           </ul>
@@ -102,7 +106,30 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                     {u.category ? ` · ${u.category}` : ""}
                   </span>
                 </span>
-                <span className="money">{formatMilliunits(u.amount)}</span>
+                <span className="row-end">
+                  <span className="money">{formatMilliunits(u.amount)}</span>
+                  <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {data.skipped.length > 0 && (
+        <>
+          <h2 className="section-title">Skipped this pay period</h2>
+          <ul className="card list">
+            {data.skipped.map((s) => (
+              <li key={s.key} className="row-link">
+                <span className="stack-tight">
+                  <span>{s.label}</span>
+                  <span className="muted small">Not counted in &ldquo;Still to come&rdquo;</span>
+                </span>
+                <span className="row-end">
+                  {s.amount !== null && <span className="money muted strike">{formatMilliunits(s.amount)}</span>}
+                  <SkipBillButton period={data.key} billKey={s.key} label={s.label} skipped />
+                </span>
               </li>
             ))}
           </ul>
@@ -145,7 +172,8 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         &ldquo;Still to come&rdquo; is an estimate from anything that went out of {data.accountName} in at
         least two of the last three pay periods. Bills are expected on the same day after payday as last
         time, for the same amount. Regular spending (3 or more payments a pay period) is expected to add up
-        to last pay period&rsquo;s total. One-off payments aren&rsquo;t predicted.
+        to last pay period&rsquo;s total. One-off payments aren&rsquo;t predicted. Tap Skip on anything
+        you won&rsquo;t pay this pay period to leave it out.
       </p>
     </>
   );

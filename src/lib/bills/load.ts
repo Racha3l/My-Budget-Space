@@ -92,7 +92,20 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   // Periods before your YNAB history starts would wrongly look empty.
   const firstDate = rows.reduce<string | null>((a, r) => (a === null || r.date < a ? r.date : a), null);
   const usableHistory = past.filter((h) => firstDate !== null && h.start >= addDays(firstDate, -3));
-  const upcoming = predictUpcoming(current, usableHistory.length ? usableHistory : past.slice(0, 1), today);
+  const predicted = predictUpcoming(current, usableHistory.length ? usableHistory : past.slice(0, 1), today);
+
+  // Bills you said you won't pay this pay period.
+  const { data: skipRows, error: skipError } = await db
+    .from("bill_skips")
+    .select("bill_key, label")
+    .eq("period_key", key);
+  if (skipError) throw new Error(`Couldn't load skipped bills: ${skipError.message}`);
+  const skippedKeys = new Set((skipRows ?? []).map((r) => r.bill_key as string));
+  const upcoming = predicted.filter((u) => !skippedKeys.has(u.key));
+  const skipped = (skipRows ?? []).map((r) => {
+    const match = predicted.find((u) => u.key === r.bill_key);
+    return { key: r.bill_key as string, label: match?.label ?? (r.label as string), amount: match?.amount ?? null };
+  });
 
   const soPaid = standingOrders.filter(inPeriod(period)).sort((a, b) => a.date.localeCompare(b.date));
   const weekday = settings.standing_order_weekday;
@@ -118,6 +131,7 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
     balance: isCurrent ? Number(billsAccount?.balance ?? 0) : null,
     paid: [...current.bills].sort((a, b) => b.date.localeCompare(a.date)),
     upcoming,
+    skipped,
     standingOrder: { amount: soAmount, paid: soPaid, left: soLeft },
     paidTotal,
     upcomingTotal,

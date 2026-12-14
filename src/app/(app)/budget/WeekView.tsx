@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatMilliunits } from "@/lib/money";
-import type { Pace } from "@/lib/weeks/weeks";
+import { weeklyAllowance, type Pace } from "@/lib/weeks/weeks";
 import { availableClass, type CategoryView } from "./BudgetView";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
@@ -89,17 +89,38 @@ export function WeekView(props: {
 
       <h2 className="section-title">Spending by category</h2>
       <ul className="card list">
+        <li className="cat-cols" aria-hidden="true">
+          <span />
+          <span className="cat-assigned">Assigned a week</span>
+          <span className="cat-available">Available</span>
+        </li>
         {props.categories.map((c) => (
           <li key={c.id}>
             <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
               <span className="cat-name">
                 {c.name}
-                <span className="muted small block">Spent this week {formatMilliunits(c.spentThisWeek)}</span>
+                <span className="muted small block">
+                  Spent this week {formatMilliunits(c.spentThisWeek)} · {formatMilliunits(c.assigned)} a pay period
+                </span>
               </span>
-              <span className={availableClass(c.available)} title="Available this pay period">{formatMilliunits(c.available)}</span>
+              <span className="cat-assigned">
+                <span className="sr-only">Assigned a week </span>
+                {formatMilliunits(weeklyAllowance(c.assigned))}
+              </span>
+              <span className="cat-available">
+                <span className="sr-only">Available </span>
+                <span className={availableClass(c.available)} title="Available this pay period">{formatMilliunits(c.available)}</span>
+              </span>
             </button>
           </li>
         ))}
+        {props.categories.length > 0 && (
+          <li className="cat-cols cat-total">
+            <span>Total</span>
+            <span className="cat-assigned">{formatMilliunits(weeklyAllowance(props.categories.reduce((n, c) => n + c.assigned, 0)))}</span>
+            <span className="cat-available">{formatMilliunits(props.categories.reduce((n, c) => n + c.available, 0))}</span>
+          </li>
+        )}
         {props.uncategorisedSpent !== 0 && (
           <li>
             <Link href="/accounts/all?filter=uncategorised" className="row-link">
@@ -110,7 +131,8 @@ export function WeekView(props: {
         )}
       </ul>
       <p className="muted small scope-note top-gap">
-        Badges show what&rsquo;s available in each category for the pay period {props.periodLabel}. Tap one to move money.
+        &ldquo;Assigned a week&rdquo; is each category&rsquo;s pay-period amount × 12 ÷ 52. Badges show what&rsquo;s
+        available for the whole pay period {props.periodLabel}. Tap one to move money.
       </p>
 
       <h2 className="section-title">This week&rsquo;s transactions</h2>

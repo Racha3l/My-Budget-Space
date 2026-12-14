@@ -47,6 +47,7 @@ emails, GitHub, or anywhere public.**
    | 4 | `20261205000001_standing_order_monday.sql` |
    | 5 | `20261206000001_phase4_targets.sql` |
    | 6 | `20261213000001_table_grants.sql` |
+   | 7 | `20261214000001_bill_skips.sql` |
 
    If a file says something *already exists*, you've run it before: skip it
    and carry on with the next one.
