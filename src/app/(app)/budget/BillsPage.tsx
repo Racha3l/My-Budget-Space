@@ -5,6 +5,8 @@ import { formatShort } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
 import { SkipBillButton } from "./SkipBillButton";
+import { CategorySection } from "./CategorySection";
+import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
 
 /** Money going out of the Bills account in a pay period: paid, and still to come. */
 export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodKey?: string }) {
@@ -24,6 +26,9 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   }
 
   const { period, standingOrder: so } = data;
+  // Categories you've put in Bills (only once your budget has started).
+  const views = await loadBudgetViews(db, data.key);
+  const billGroups = views.period.key === data.key ? groupsIn(views.groups, "bills") : [];
   const range = `${formatShort(period.start)} – ${formatShort(period.end)}`;
   const spare = data.balance === null ? null : data.balance - data.upcomingTotal;
   const href = (k: string) => `/budget?view=bills&p=${k}`;
@@ -60,6 +65,14 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
             : <p className="error-text small" role="alert">{formatMilliunits(-spare)} short of what&rsquo;s still to come. Move money into {data.accountName}.</p>
         )}
       </section>
+
+      {billGroups.length > 0 && (
+        <>
+          <h2 className="section-title">Bill categories</h2>
+          <p className="muted small scope-note">Tap one to assign or move money, or to move it to another tab.</p>
+          <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} />
+        </>
+      )}
 
       {(upcomingBills.length > 0 || so.left.length > 0) && (
         <>

@@ -13,6 +13,7 @@ export interface AppCategory {
   ynab_category_id: string | null;
   credit_card_account_id: string | null;
   weekly: boolean;
+  bills: boolean;
   target_type: "set_aside" | "refill" | "by_date" | null;
   target_amount: number | null;
   target_date: string | null;
@@ -29,7 +30,7 @@ export async function getCategoryTree(db: SupabaseClient) {
     db.from("category_groups").select("id,name,sort_order,hidden").order("sort_order").order("name"),
     db
       .from("categories")
-      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id,weekly,target_type,target_amount,target_date")
+      .select("id,group_id,name,sort_order,hidden,ynab_category_id,credit_card_account_id,weekly,bills,target_type,target_amount,target_date")
       .order("sort_order")
       .order("name"),
   ]);

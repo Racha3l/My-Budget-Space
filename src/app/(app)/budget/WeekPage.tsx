@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { TransactionList } from "@/components/TransactionList";
 import { getTransactions } from "@/lib/data";
-import { loadBudget } from "@/lib/budget/load";
+import { loadBudgetViews } from "@/lib/budget/views";
 import { loadWeek } from "@/lib/weeks/load";
 import { formatShort } from "@/lib/dates/iso";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,22 +28,16 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
     );
   }
 
-  const { week, periodWeeks, ctx } = data;
+  const { week, periodWeeks } = data;
   // Category balances come from the pay period this week belongs to.
-  const { budget } = await loadBudget(db, periodWeeks.period.key);
+  const { budget, all } = await loadBudgetViews(db, periodWeeks.period.key);
   const { rows } = await getTransactions(db, { ids: data.transactionIds, limit: 500 });
 
-  const weeklyCats = ctx.categories.filter((c) => c.weekly && !c.hidden);
-  const categories = weeklyCats.map((c) => ({
-    id: c.id,
-    name: c.name,
-    spentThisWeek: data.byCategory.get(c.id) ?? 0,
-    ...budget.categories.get(c.id)!,
-  }));
+  const categories = all
+    .filter((c) => c.home === "week")
+    .map((c) => ({ ...c, spentThisWeek: data.byCategory.get(c.id) ?? 0 }));
   const uncategorisedSpent = data.byCategory.get("uncategorised") ?? 0;
-  const allCategories = ctx.categories
-    .filter((c) => !c.hidden)
-    .map((c) => ({ id: c.id, name: c.name, ...budget.categories.get(c.id)! }));
+  const allCategories = all;
 
   return (
     <WeekView

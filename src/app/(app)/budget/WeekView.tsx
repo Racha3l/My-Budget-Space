@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatMilliunits } from "@/lib/money";
 import { weeklyAllowance, type Pace } from "@/lib/weeks/weeks";
-import { availableClass, type CategoryView } from "./BudgetView";
+import type { CategoryView } from "./BudgetView";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
 
@@ -91,36 +91,44 @@ export function WeekView(props: {
       <ul className="card list">
         <li className="cat-cols" aria-hidden="true">
           <span />
-          <span className="cat-assigned">Assigned a week</span>
-          <span className="cat-available">Available</span>
+          <span className="cat-assigned">A week</span>
+          <span className="cat-available">Left this week</span>
         </li>
-        {props.categories.map((c) => (
-          <li key={c.id}>
-            <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
-              <span className="cat-name">
-                {c.name}
-                <span className="muted small block">
-                  Spent this week {formatMilliunits(c.spentThisWeek)} · {formatMilliunits(c.assigned)} a pay period
+        {props.categories.map((c) => {
+          const perWeek = weeklyAllowance(c.assigned);
+          const left = perWeek - c.spentThisWeek;
+          return (
+            <li key={c.id}>
+              <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
+                <span className="cat-name">
+                  {c.name}
+                  <span className="muted small block">
+                    Spent {formatMilliunits(c.spentThisWeek)} this week · {formatMilliunits(c.available)} left for the pay period
+                  </span>
                 </span>
-              </span>
-              <span className="cat-assigned">
-                <span className="sr-only">Assigned a week </span>
-                {formatMilliunits(weeklyAllowance(c.assigned))}
-              </span>
-              <span className="cat-available">
-                <span className="sr-only">Available </span>
-                <span className={availableClass(c.available)} title="Available this pay period">{formatMilliunits(c.available)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-        {props.categories.length > 0 && (
-          <li className="cat-cols cat-total">
-            <span>Total</span>
-            <span className="cat-assigned">{formatMilliunits(weeklyAllowance(props.categories.reduce((n, c) => n + c.assigned, 0)))}</span>
-            <span className="cat-available">{formatMilliunits(props.categories.reduce((n, c) => n + c.available, 0))}</span>
-          </li>
-        )}
+                <span className="cat-assigned">
+                  <span className="sr-only">A week </span>
+                  {formatMilliunits(perWeek)}
+                </span>
+                <span className="cat-available">
+                  <span className="sr-only">Left this week </span>
+                  <span className={left < 0 ? "pill neg" : left > 0 ? "pill pos" : "pill zero"}>{formatMilliunits(left)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        {props.categories.length > 0 && (() => {
+          const perWeek = weeklyAllowance(props.categories.reduce((n, c) => n + c.assigned, 0));
+          const spent = props.categories.reduce((n, c) => n + c.spentThisWeek, 0);
+          return (
+            <li className="cat-cols cat-total">
+              <span>Total</span>
+              <span className="cat-assigned">{formatMilliunits(perWeek)}</span>
+              <span className="cat-available">{formatMilliunits(perWeek - spent)}</span>
+            </li>
+          );
+        })()}
         {props.uncategorisedSpent !== 0 && (
           <li>
             <Link href="/accounts/all?filter=uncategorised" className="row-link">
@@ -131,8 +139,9 @@ export function WeekView(props: {
         )}
       </ul>
       <p className="muted small scope-note top-gap">
-        &ldquo;Assigned a week&rdquo; is each category&rsquo;s pay-period amount × 12 ÷ 52. Badges show what&rsquo;s
-        available for the whole pay period {props.periodLabel}. Tap one to move money.
+        &ldquo;A week&rdquo; is each category&rsquo;s pay-period amount × 12 ÷ 52. &ldquo;Left this week&rdquo; is
+        that minus what you&rsquo;ve spent from it this week (rollover from last week is in the total at the
+        top, not per category). Tap a category to assign or move money for the pay period {props.periodLabel}.
       </p>
 
       <h2 className="section-title">This week&rsquo;s transactions</h2>

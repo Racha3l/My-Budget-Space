@@ -1,15 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { formatMilliunits } from "@/lib/money";
+import { groupsIn, type CategoryHome } from "@/lib/budget/homes";
 import { assignForTargets } from "./actions";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
 
+export type { CategoryHome };
+
 export interface CategoryView {
   id: string;
   name: string;
+  home?: CategoryHome;
+  /** False for credit card payment categories, which stay in the pay period view. */
+  movable?: boolean;
   carried: number;
   assigned: number;
   activity: number;
@@ -63,19 +69,29 @@ export function categoryNote(c: CategoryView): { text: string; tone?: "warn" | "
   return { text: c.activity !== 0 ? `Spent ${formatMilliunits(-c.activity)}` : "" };
 }
 
+const SECTIONS: { home: CategoryHome; title: string; href?: (periodKey: string) => string }[] = [
+  { home: "period", title: "Pay period" },
+  { home: "week", title: "This week: weekly spending", href: () => "/budget?view=week" },
+  { home: "bills", title: "Bills", href: (k) => `/budget?view=bills&p=${k}` },
+];
+
 export function BudgetView(props: {
   period: PeriodView;
   readyToAssign: number;
   targetsUnderfunded: number;
   overspentLastPeriod: number;
   assignedInFuture: number;
+  /** Every visible category group. */
   groups: BudgetGroupView[];
+  /** Every category (the same ones as in groups, flattened). */
+  all: CategoryView[];
   uncategorised: { count: number; amount: number };
   weekly: { spendingMoney: number; allowance: number; standingOrderDays: string[] } | null;
 }) {
   const { period, readyToAssign, groups, uncategorised } = props;
   const [openId, setOpenId] = useState<string | null>(null);
-  const all = useMemo(() => groups.flatMap((g) => g.categories), [groups]);
+  const all = props.all;
+  const blocks = SECTIONS.map((sec) => ({ ...sec, groups: groupsIn(groups, sec.home) })).filter((b) => b.groups.length > 0);
   const overspent = all.filter((c) => c.available < 0);
   const open = all.find((c) => c.id === openId) ?? null;
   const [assigning, startAssign] = useTransition();
@@ -156,45 +172,27 @@ export function BudgetView(props: {
         </Link>
       )}
 
-      {groups.map((g) => {
-        const total = g.categories.reduce((n, c) => n + c.available, 0);
-        const assignedTotal = g.categories.reduce((n, c) => n + c.assigned, 0);
+      {blocks.map((b) => {
+        const cats = b.groups.flatMap((g) => g.categories);
         return (
-          <section key={g.id}>
-            <h2 className="section-title">{g.name}</h2>
-            <ul className="card list">
-              <li className="cat-cols" aria-hidden="true">
-                <span />
-                <span className="cat-assigned">Assigned</span>
-                <span className="cat-available">Available</span>
-              </li>
-              {g.categories.map((c) => (
-                <li key={c.id}>
-                  <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
-                    <span className="cat-name">
-                      {c.name}
-                      <CategoryNote c={c} />
-                    </span>
-                    <span className="cat-assigned">
-                      <span className="sr-only">Assigned </span>
-                      {formatMilliunits(c.assigned)}
-                    </span>
-                    <span className="cat-available">
-                      <span className="sr-only">Available </span>
-                      <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-              <li className="cat-cols cat-total">
-                <span>Total</span>
-                <span className="cat-assigned">{formatMilliunits(assignedTotal)}</span>
-                <span className="cat-available">{formatMilliunits(total)}</span>
-              </li>
-            </ul>
-          </section>
+          <div key={b.home} className="home-block">
+            {blocks.length > 1 && (
+              <div className="home-head">
+                <h2>{b.title}</h2>
+                <span className="muted small">
+                  {formatMilliunits(cats.reduce((n, c) => n + c.assigned, 0))} assigned ·{" "}
+                  {formatMilliunits(cats.reduce((n, c) => n + c.available, 0))} available
+                  {b.href && <> · <Link href={b.href(period.key)} className="link">Open</Link></>}
+                </span>
+              </div>
+            )}
+            <CategoryGroupList groups={b.groups} onOpen={setOpenId} />
+          </div>
         );
       })}
+      <p className="muted small scope-note top-gap">
+        Tap a category and use &ldquo;Show in&rdquo; to move it between Pay period, This week and Bills.
+      </p>
 
       <div className="footer-links">
         <Link href="/budget/categories" className="btn btn-small">Edit categories</Link>
@@ -220,4 +218,51 @@ export function CategoryNote({ c }: { c: CategoryView }) {
   const cls = note.tone === "warn" ? "warn-text" : note.tone === "neg" ? "error-text" : note.tone === "ok" ? "ok-note" : "muted";
   if (!note.text) return null;
   return <span className={`small block ${cls}`}>{note.text}</span>;
+}
+
+/** Category groups with Assigned and Available columns. Tapping a row calls onOpen. */
+export function CategoryGroupList({ groups, onOpen }: { groups: BudgetGroupView[]; onOpen: (id: string) => void }) {
+  return (
+    <>
+      {groups.map((g) => {
+        const total = g.categories.reduce((n, c) => n + c.available, 0);
+        const assignedTotal = g.categories.reduce((n, c) => n + c.assigned, 0);
+        return (
+          <section key={g.id}>
+            <h2 className="section-title">{g.name}</h2>
+            <ul className="card list">
+              <li className="cat-cols" aria-hidden="true">
+                <span />
+                <span className="cat-assigned">Assigned</span>
+                <span className="cat-available">Available</span>
+              </li>
+              {g.categories.map((c) => (
+                <li key={c.id}>
+                  <button className="row-link cat-row" onClick={() => onOpen(c.id)}>
+                    <span className="cat-name">
+                      {c.name}
+                      <CategoryNote c={c} />
+                    </span>
+                    <span className="cat-assigned">
+                      <span className="sr-only">Assigned </span>
+                      {formatMilliunits(c.assigned)}
+                    </span>
+                    <span className="cat-available">
+                      <span className="sr-only">Available </span>
+                      <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              <li className="cat-cols cat-total">
+                <span>Total</span>
+                <span className="cat-assigned">{formatMilliunits(assignedTotal)}</span>
+                <span className="cat-available">{formatMilliunits(total)}</span>
+              </li>
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
 }

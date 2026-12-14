@@ -3,8 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { assignForTargets, clearTarget, moveMoney, setAssigned, setTarget, type ActionResult } from "./actions";
-import { availableClass, CategoryNote, type CategoryView } from "./BudgetView";
+import { assignForTargets, clearTarget, moveMoney, setAssigned, setCategoryHome, setTarget, type ActionResult } from "./actions";
+import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
+
+const HOMES: { value: CategoryHome; label: string }[] = [
+  { value: "period", label: "Pay period" },
+  { value: "week", label: "This week" },
+  { value: "bills", label: "Bills" },
+];
 
 const RTA = "rta";
 
@@ -203,6 +209,33 @@ export function CategorySheet(props: {
                 </div>
               </form>
             )}
+          </section>
+        )}
+
+        {c.home && c.movable !== false && (
+          <section className="sheet-section">
+            <h3>Show in</h3>
+            <div className="segmented" role="group" aria-label="Show this category in">
+              {HOMES.map((h) => (
+                <button
+                  key={h.value}
+                  type="button"
+                  className={c.home === h.value ? "on" : ""}
+                  aria-pressed={c.home === h.value}
+                  disabled={pending}
+                  onClick={() => c.home !== h.value && run(() => setCategoryHome(c.id, h.value), true)}
+                >
+                  {h.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted small">
+              {c.home === "week"
+                ? "Money assigned here counts towards your weekly allowance."
+                : c.home === "bills"
+                  ? "Shown on the Bills tab with what's going out of your Bills account."
+                  : "Shown on the Pay period tab."}
+            </p>
           </section>
         )}
 

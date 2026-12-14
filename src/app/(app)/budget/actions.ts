@@ -153,9 +153,31 @@ export async function reorder(kind: "group" | "category", id: string, direction:
 export async function setWeekly(kind: "group" | "category", id: string, weekly: boolean): Promise<ActionResult> {
   await requireUser();
   if (!uuid.safeParse(id).success) return { ok: false, error: "Not found." };
-  const q = createAdminClient().from("categories").update({ weekly });
+  // A category lives in one place: marking it weekly takes it out of Bills.
+  const q = createAdminClient().from("categories").update(weekly ? { weekly, bills: false } : { weekly });
   const { error } = await (kind === "group" ? q.eq("group_id", id) : q.eq("id", id));
   return error ? { ok: false, error: error.message } : done();
+}
+
+/** Moves a category to the Pay period, This week or Bills view. */
+export async function setCategoryHome(categoryId: string, home: "period" | "week" | "bills"): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(categoryId).success || !["period", "week", "bills"].includes(home)) {
+    return { ok: false, error: "Something went wrong. Refresh and try again." };
+  }
+  const db = createAdminClient();
+  const { data: cat } = await db.from("categories").select("credit_card_account_id").eq("id", categoryId).maybeSingle();
+  if (!cat) return { ok: false, error: "Not found." };
+  if (cat.credit_card_account_id && home !== "period") {
+    return { ok: false, error: "Credit card payment categories stay in Pay period." };
+  }
+  const { error } = await db
+    .from("categories")
+    .update({ weekly: home === "week", bills: home === "bills" })
+    .eq("id", categoryId);
+  if (error) return { ok: false, error: "Couldn't move it. Try again." };
+  const where = home === "week" ? "This week" : home === "bills" ? "Bills" : "Pay period";
+  return done(`Moved to ${where}`);
 }
 
 const targetInput = z.object({
