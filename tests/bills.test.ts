@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { predictUpcoming, standingOrdersLeft, type BillOut, type PeriodBills } from "@/lib/bills/upcoming";
+import { applyBillRules, dateForDayOfMonth, predictUpcoming, standingOrdersLeft, type BillOut, type PeriodBills } from "@/lib/bills/upcoming";
 
 let n = 0;
 const bill = (date: string, key: string, amount: number, label = key): BillOut =>
@@ -90,5 +90,50 @@ describe("standingOrdersLeft", () => {
   it("counts a due one that hasn't arrived yet, and drops ones long past", () => {
     expect(standingOrdersLeft(mondays, [], "2026-12-22")).toEqual(["2026-12-21", "2026-12-28", "2027-01-04"]);
     expect(standingOrdersLeft(mondays, [], "2026-12-27")).toEqual(["2026-12-28", "2027-01-04"]);
+  });
+});
+
+describe("dateForDayOfMonth", () => {
+  const p = { start: "2026-12-10", end: "2027-01-08" };
+  it("uses this month for days on or after the start", () => {
+    expect(dateForDayOfMonth(p, 15)).toBe("2026-12-15");
+    expect(dateForDayOfMonth(p, 10)).toBe("2026-12-10");
+  });
+  it("uses next month for days before the start", () => {
+    expect(dateForDayOfMonth(p, 1)).toBe("2027-01-01");
+  });
+  it("clamps to the period end and short months", () => {
+    expect(dateForDayOfMonth(p, 9)).toBe("2027-01-08");
+    expect(dateForDayOfMonth({ start: "2027-02-10", end: "2027-03-09" }, 31)).toBe("2027-02-28");
+  });
+});
+
+describe("applyBillRules", () => {
+  const p = { start: "2026-12-10", end: "2027-01-08" };
+  const base = (o: Partial<import("@/lib/bills/upcoming").Upcoming>) => ({
+    kind: "bill" as const, key: "payee:a", label: "A", category: null, amount: 1000, expected: "2026-12-20", late: false, ...o,
+  });
+  const rule = (o: Partial<import("@/lib/bills/upcoming").BillRule>) => ({
+    key: "payee:a", label: null, hidden: false, amount: null, dayOfMonth: null, manual: false, ...o,
+  });
+  it("hides Not a bill items", () => {
+    expect(applyBillRules([base({})], [rule({ hidden: true })], p, "2026-12-14")).toEqual([]);
+  });
+  it("uses your name, amount and day", () => {
+    const [u] = applyBillRules([base({})], [rule({ label: "Phone", amount: 2500, dayOfMonth: 12 })], p, "2026-12-14");
+    expect(u).toMatchObject({ label: "Phone", amount: 2500, expected: "2026-12-12", late: true, edited: true });
+  });
+  it("adds your own bills until their day passes, sorted by date", () => {
+    const rules = [
+      rule({ key: "manual:1", manual: true, label: "TV licence", amount: 15000, dayOfMonth: 16 }),
+      rule({ key: "manual:2", manual: true, label: "Gone", amount: 100, dayOfMonth: 11 }),
+    ];
+    const out = applyBillRules([base({})], rules, p, "2026-12-14");
+    expect(out.map((u) => u.label)).toEqual(["TV licence", "A"]);
+    expect(out[0]).toMatchObject({ manual: true, amount: 15000, expected: "2026-12-16" });
+  });
+  it("adds nothing to a pay period that has ended", () => {
+    const rules = [rule({ key: "manual:1", manual: true, label: "X", amount: 1, dayOfMonth: 20 })];
+    expect(applyBillRules([], rules, p, "2027-02-01")).toEqual([]);
   });
 });

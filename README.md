@@ -49,6 +49,7 @@ emails, GitHub, or anywhere public.**
    | 6 | `20261213000001_table_grants.sql` |
    | 7 | `20261214000001_bill_skips.sql` |
    | 8 | `20261214000002_category_home.sql` |
+   | 9 | `20261214000003_bill_rules.sql` |
 
    If a file says something *already exists*, you've run it before: skip it
    and carry on with the next one.

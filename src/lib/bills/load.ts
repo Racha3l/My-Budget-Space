@@ -6,7 +6,7 @@ import { RTA, getStandingOrderIds, makeCategoryResolver } from "@/lib/budget/cat
 import { compareKeys, periodByKey, shiftKey } from "@/lib/dates/pay-period";
 import { standingOrderDays } from "@/lib/weeks/weeks";
 import { addDays } from "@/lib/dates/iso";
-import { predictUpcoming, standingOrdersLeft, type BillOut, type PeriodBills } from "./upcoming";
+import { applyBillRules, predictUpcoming, standingOrdersLeft, type BillOut, type BillRule, type PeriodBills } from "./upcoming";
 
 type Row = {
   id: string; date: string; amount: number; memo: string | null; payee_id: string | null;
@@ -94,18 +94,46 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   const usableHistory = past.filter((h) => firstDate !== null && h.start >= addDays(firstDate, -3));
   const predicted = predictUpcoming(current, usableHistory.length ? usableHistory : past.slice(0, 1), today);
 
+  // Your changes: "Not a bill", your own name/amount/day, bills you added.
+  const [skipRes, rulesRes] = await Promise.all([
+    db.from("bill_skips").select("bill_key, label").eq("period_key", key),
+    db.from("bill_rules").select("bill_key, label, hidden, amount, day_of_month, manual"),
+  ]);
+  if (skipRes.error) throw new Error(`Couldn't load skipped bills: ${skipRes.error.message}`);
+  if (rulesRes.error) throw new Error(`Couldn't load your bill changes: ${rulesRes.error.message}`);
+  const rules: BillRule[] = (rulesRes.data ?? []).map((r) => ({
+    key: r.bill_key as string,
+    label: (r.label as string | null) ?? null,
+    hidden: Boolean(r.hidden),
+    amount: r.amount == null ? null : Number(r.amount),
+    dayOfMonth: (r.day_of_month as number | null) ?? null,
+    manual: Boolean(r.manual),
+  }));
+  const ruleByKey = new Map(rules.map((r) => [r.key, r]));
+  const withRules = applyBillRules(predicted, rules, period, today);
+
   // Bills you said you won't pay this pay period.
-  const { data: skipRows, error: skipError } = await db
-    .from("bill_skips")
-    .select("bill_key, label")
-    .eq("period_key", key);
-  if (skipError) throw new Error(`Couldn't load skipped bills: ${skipError.message}`);
-  const skippedKeys = new Set((skipRows ?? []).map((r) => r.bill_key as string));
-  const upcoming = predicted.filter((u) => !skippedKeys.has(u.key));
-  const skipped = (skipRows ?? []).map((r) => {
-    const match = predicted.find((u) => u.key === r.bill_key);
-    return { key: r.bill_key as string, label: match?.label ?? (r.label as string), amount: match?.amount ?? null };
-  });
+  const skipRows = skipRes.data ?? [];
+  const skippedKeys = new Set(skipRows.map((r) => r.bill_key as string));
+  const upcoming = withRules
+    .filter((u) => !skippedKeys.has(u.key))
+    .map((u) => ({ ...u, dayOfMonth: Number(u.expected.slice(8, 10)) }));
+  const skipped = skipRows
+    .filter((r) => !ruleByKey.get(r.bill_key as string)?.hidden)
+    .map((r) => {
+      const match = withRules.find((u) => u.key === r.bill_key);
+      return { key: r.bill_key as string, label: match?.label ?? (r.label as string), amount: match?.amount ?? null };
+    });
+
+  // "Not a bill": kept out of the bills lists and totals, shown separately.
+  const isHidden = (k: string) => ruleByKey.get(k)?.hidden === true;
+  const named = (b: BillOut) => ({ ...b, label: ruleByKey.get(b.key)?.label ?? b.label });
+  const paidBills = current.bills.filter((b) => !isHidden(b.key)).map(named);
+  const notBillsPaid = current.bills.filter((b) => isHidden(b.key));
+  const nameOf = new Map(bills.map((b) => [b.key, b.label]));
+  const hidden = rules
+    .filter((r) => r.hidden)
+    .map((r) => ({ key: r.key, label: r.label ?? nameOf.get(r.key) ?? "A payee with no recent payments" }));
 
   const soPaid = standingOrders.filter(inPeriod(period)).sort((a, b) => a.date.localeCompare(b.date));
   const weekday = settings.standing_order_weekday;
@@ -114,7 +142,7 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   const lastSo = [...standingOrders].sort((a, b) => b.date.localeCompare(a.date))[0];
   const soAmount = lastSo?.amount ?? 0;
 
-  const paidTotal = current.bills.reduce((n, b) => n + b.amount, 0) + soPaid.reduce((n, s) => n + s.amount, 0);
+  const paidTotal = paidBills.reduce((n, b) => n + b.amount, 0) + soPaid.reduce((n, s) => n + s.amount, 0);
   const upcomingTotal = upcoming.reduce((n, u) => n + u.amount, 0) + soLeft.length * soAmount;
   const isCurrent = key === ctx.current.key;
   const billsAccount = accounts.get(billsId);
@@ -129,7 +157,9 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
     nextKey: compareKeys(key, nextKey) < 0 ? shiftKey(key, 1) : null,
     accountName: (billsAccount?.name as string | undefined) ?? "Bills",
     balance: isCurrent ? Number(billsAccount?.balance ?? 0) : null,
-    paid: [...current.bills].sort((a, b) => b.date.localeCompare(a.date)),
+    paid: [...paidBills].sort((a, b) => b.date.localeCompare(a.date)),
+    notBills: [...notBillsPaid].sort((a, b) => b.date.localeCompare(a.date)),
+    hidden,
     upcoming,
     skipped,
     standingOrder: { amount: soAmount, paid: soPaid, left: soLeft },

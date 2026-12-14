@@ -221,7 +221,12 @@ export function CategoryNote({ c }: { c: CategoryView }) {
 }
 
 /** Category groups with Assigned and Available columns. Tapping a row calls onOpen. */
-export function CategoryGroupList({ groups, onOpen }: { groups: BudgetGroupView[]; onOpen: (id: string) => void }) {
+export function CategoryGroupList({ groups, onOpen, rowExtra }: {
+  groups: BudgetGroupView[];
+  onOpen: (id: string) => void;
+  /** Something extra at the end of each row, e.g. a Remove button. */
+  rowExtra?: (c: CategoryView) => React.ReactNode;
+}) {
   return (
     <>
       {groups.map((g) => {
@@ -230,14 +235,14 @@ export function CategoryGroupList({ groups, onOpen }: { groups: BudgetGroupView[
         return (
           <section key={g.id}>
             <h2 className="section-title">{g.name}</h2>
-            <ul className="card list">
+            <ul className={`card list${rowExtra ? " with-extra" : ""}`}>
               <li className="cat-cols" aria-hidden="true">
                 <span />
                 <span className="cat-assigned">Assigned</span>
                 <span className="cat-available">Available</span>
               </li>
               {g.categories.map((c) => (
-                <li key={c.id}>
+                <li key={c.id} className={rowExtra ? "cat-li" : undefined}>
                   <button className="row-link cat-row" onClick={() => onOpen(c.id)}>
                     <span className="cat-name">
                       {c.name}
@@ -252,6 +257,7 @@ export function CategoryGroupList({ groups, onOpen }: { groups: BudgetGroupView[
                       <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
                     </span>
                   </button>
+                  {rowExtra?.(c)}
                 </li>
               ))}
               <li className="cat-cols cat-total">

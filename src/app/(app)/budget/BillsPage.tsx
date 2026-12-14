@@ -5,6 +5,7 @@ import { formatShort } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
 import { SkipBillButton } from "./SkipBillButton";
+import { AddBillButton, BillEditButton, ShowAgainButton } from "./BillEditor";
 import { CategorySection } from "./CategorySection";
 import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
 
@@ -69,8 +70,8 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
       {billGroups.length > 0 && (
         <>
           <h2 className="section-title">Bill categories</h2>
-          <p className="muted small scope-note">Tap one to assign or move money, or to move it to another tab.</p>
-          <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} />
+          <p className="muted small scope-note">Tap one to assign or move money. Remove takes it out of Bills (back to Pay period).</p>
+          <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills />
         </>
       )}
 
@@ -94,11 +95,13 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
                     {u.late ? `Expected ${formatShort(u.expected)}, not seen yet` : `Around ${formatShort(u.expected)}`}
                     {u.category ? ` · ${u.category}` : ""}
+                    {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
                   </span>
                 </span>
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
                   <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
+                  <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "bill", amount: u.amount, dayOfMonth: u.dayOfMonth, manual: u.manual, edited: u.edited }} />
                 </span>
               </li>
             ))}
@@ -122,6 +125,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
                   <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
+                  <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "regular", edited: u.edited }} />
                 </span>
               </li>
             ))}
@@ -166,7 +170,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 </li>
               )}
               {data.paid.map((b) => (
-                <li key={b.id}>
+                <li key={b.id} className="bill-row">
                   <Link href={`/transactions/${b.id}`} className="row-link">
                     <span className="stack-tight">
                       <span>{b.label}</span>
@@ -174,6 +178,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                     </span>
                     <span className="money">{formatMilliunits(b.amount)}</span>
                   </Link>
+                  <BillEditButton bill={{ key: b.key, label: b.label, kind: "paid" }} />
                 </li>
               ))}
             </ul>
@@ -181,12 +186,45 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         </>
       )}
 
+      {(data.notBills.length > 0 || data.hidden.length > 0) && (
+        <>
+          <h2 className="section-title">Not bills</h2>
+          <ul className="card list">
+            {data.notBills.map((b) => (
+              <li key={b.id}>
+                <Link href={`/transactions/${b.id}`} className="row-link">
+                  <span className="stack-tight">
+                    <span>{b.label}</span>
+                    <span className="muted small">{formatShort(b.date)} · went out of {data.accountName}, not counted above</span>
+                  </span>
+                  <span className="money muted">{formatMilliunits(b.amount)}</span>
+                </Link>
+              </li>
+            ))}
+            {data.hidden.map((h) => (
+              <li key={h.key} className="row-link">
+                <span className="stack-tight">
+                  <span>{h.label}</span>
+                  <span className="muted small">Marked &ldquo;not a bill&rdquo;</span>
+                </span>
+                <ShowAgainButton billKey={h.key} label={h.label} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <div className="tools-row">
+        <AddBillButton />
+      </div>
+
       <p className="muted small">
         &ldquo;Still to come&rdquo; is an estimate from anything that went out of {data.accountName} in at
         least two of the last three pay periods. Bills are expected on the same day after payday as last
         time, for the same amount. Regular spending (3 or more payments a pay period) is expected to add up
         to last pay period&rsquo;s total. One-off payments aren&rsquo;t predicted. Tap Skip on anything
-        you won&rsquo;t pay this pay period to leave it out.
+        you won&rsquo;t pay this pay period, or Edit to change a bill&rsquo;s name, amount or day, or to
+        take something that isn&rsquo;t a bill out of Bills for good.
       </p>
     </>
   );

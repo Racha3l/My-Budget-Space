@@ -104,3 +104,69 @@ export function standingOrdersLeft(days: IsoDate[], paidDates: IsoDate[], today:
   const cutoff = addDays(today, -3);
   return days.filter((d) => d >= cutoff && !paidDates.some((p) => Math.abs(daysBetween(p, d)) <= 3));
 }
+
+/** Your saved changes to one bill (see the bill_rules table). */
+export interface BillRule {
+  key: string;
+  label: string | null;
+  hidden: boolean;
+  amount: number | null;
+  dayOfMonth: number | null;
+  manual: boolean;
+}
+
+/**
+ * The date in a pay period that falls on a day of the month, e.g. the 15th.
+ * Days before the period starts mean next month's; days past the end of a
+ * short month use its last day; dates past the period end use the end.
+ */
+export function dateForDayOfMonth(period: { start: IsoDate; end: IsoDate }, day: number): IsoDate {
+  const [y, m] = period.start.split("-").map(Number);
+  const inMonth = (year: number, month: number) => {
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+  };
+  let d = inMonth(y, m);
+  if (d < period.start) d = m === 12 ? inMonth(y + 1, 1) : inMonth(y, m + 1);
+  return d > period.end ? period.end : d;
+}
+
+/**
+ * Applies your changes to the predictions: hides "Not a bill" items, uses your
+ * name, amount and day, and adds the bills you entered yourself (shown until
+ * their day has passed in the current pay period).
+ */
+export function applyBillRules(
+  predicted: Upcoming[],
+  rules: BillRule[],
+  period: { start: IsoDate; end: IsoDate },
+  today: IsoDate,
+): (Upcoming & { manual?: boolean; edited?: boolean })[] {
+  const byKey = new Map(rules.map((r) => [r.key, r]));
+  const out: (Upcoming & { manual?: boolean; edited?: boolean })[] = [];
+  for (const u of predicted) {
+    const r = byKey.get(u.key);
+    if (!r) { out.push(u); continue; }
+    if (r.hidden) continue;
+    const expected = u.kind === "bill" && r.dayOfMonth ? dateForDayOfMonth(period, r.dayOfMonth) : u.expected;
+    out.push({
+      ...u,
+      label: r.label ?? u.label,
+      amount: u.kind === "bill" && r.amount ? r.amount : u.amount,
+      expected,
+      late: u.kind === "bill" && expected < today,
+      edited: Boolean(r.label || r.amount || r.dayOfMonth),
+    });
+  }
+  if (today <= period.end) {
+    for (const r of rules) {
+      if (!r.manual || r.hidden || !r.amount || !r.dayOfMonth || !r.label) continue;
+      const expected = dateForDayOfMonth(period, r.dayOfMonth);
+      if (expected < today) continue; // assumed paid once its day has gone
+      out.push({ kind: "bill", key: r.key, label: r.label, category: null, amount: r.amount, expected, late: false, manual: true });
+    }
+  }
+  const bills = out.filter((u) => u.kind === "bill").sort((a, b) => a.expected.localeCompare(b.expected));
+  const regular = out.filter((u) => u.kind === "regular").sort((a, b) => b.amount - a.amount);
+  return [...bills, ...regular];
+}
