@@ -41,12 +41,12 @@ export function AddBillButton() {
 }
 
 /** A one-tap action button with its own pending and error state. */
-export function BillActionButton(props: { label: string; ariaLabel?: string; action: () => Promise<ActionResult> }) {
+export function BillActionButton(props: { label: string; ariaLabel?: string; title?: string; className?: string; action: () => Promise<ActionResult> }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
     <span className="skip-btn">
-      <button type="button" className="btn btn-small" disabled={pending} aria-label={props.ariaLabel}
+      <button type="button" className={props.className ?? "btn btn-small"} disabled={pending} aria-label={props.ariaLabel} title={props.title}
         onClick={() => start(async () => { const r = await props.action(); setError(r.ok ? null : r.error); })}>
         {pending ? "…" : props.label}
       </button>

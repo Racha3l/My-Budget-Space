@@ -385,7 +385,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .cat-li .cat-assigned { min-width: 60px; }
 .cat-li .row-link { gap: 8px; padding-right: 8px; }
 .tools-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
-.with-extra .cat-cols { padding-right: 86px; }
+.with-extra .cat-cols { padding-right: 52px; }
 .with-extra .cat-cols .cat-assigned { min-width: 60px; }
 
 /* Hide / delete category */
@@ -398,3 +398,12 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
   .editor-row .editor-tools { margin-left: auto; }
   .editor-tools button { min-width: 34px; padding-left: 6px; padding-right: 6px; }
 }
+.day-input { width: 5.5em; }
+
+/* Credit cards on the This week tab */
+.card-week + .card-week { margin-top: 10px; }
+.card-weeks { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.card-weeks li { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+
+.icon-x { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.85rem; cursor: pointer; }
+.icon-x:disabled { opacity: 0.5; }

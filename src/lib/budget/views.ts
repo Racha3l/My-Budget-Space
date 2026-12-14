@@ -36,6 +36,7 @@ export async function loadBudgetViews(db: SupabaseClient, periodKey?: string) {
             name: c.name,
             ...cp,
             home: homeOf(c),
+            dueDay: c.due_day,
             // Credit card payment categories stay in the pay period view.
             movable: !c.credit_card_account_id,
             target: targets.get(c.id) ?? null,
@@ -51,7 +52,10 @@ export async function loadBudgetViews(db: SupabaseClient, periodKey?: string) {
     }))
     .filter((g) => g.categories.length > 0);
 
-  return { ...loaded, targets, groups, all: groups.flatMap((g) => g.categories) };
+  // For "+ Add categories": every visible category except card payments.
+  const choices = groups.flatMap((g) =>
+    g.categories.filter((c) => c.movable !== false).map((c) => ({ id: c.id, name: c.name, group: g.name, home: c.home ?? "period" as CategoryHome })));
+  return { ...loaded, targets, groups, all: groups.flatMap((g) => g.categories), choices };
 }
 
 export { groupsIn };

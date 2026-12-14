@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatMilliunits } from "@/lib/money";
+import { formatDay, formatShort, ordinal } from "@/lib/dates/iso";
 import { groupsIn, type CategoryHome } from "@/lib/budget/homes";
 import { assignForTargets } from "./actions";
 import { CategorySheet } from "./CategorySheet";
@@ -16,6 +17,10 @@ export interface CategoryView {
   home?: CategoryHome;
   /** False for credit card payment categories, which stay in the pay period view. */
   movable?: boolean;
+  /** Bill categories: the day of the month you set for it, if any. */
+  dueDay?: number | null;
+  /** Bill categories: when it goes out this pay period (Bills tab only). */
+  due?: { day: number; guessed: boolean; expected: string; paidOn: string | null; late: boolean } | null;
   carried: number;
   assigned: number;
   activity: number;
@@ -246,6 +251,7 @@ export function CategoryGroupList({ groups, onOpen, rowExtra }: {
                   <button className="row-link cat-row" onClick={() => onOpen(c.id)}>
                     <span className="cat-name">
                       {c.name}
+                      {c.due && <DueLine due={c.due} />}
                       <CategoryNote c={c} />
                     </span>
                     <span className="cat-assigned">
@@ -271,4 +277,12 @@ export function CategoryGroupList({ groups, onOpen, rowExtra }: {
       })}
     </>
   );
+}
+
+/** "Usually the 15th · paid 15 Dec" under a bill category. */
+function DueLine({ due }: { due: NonNullable<CategoryView["due"]> }) {
+  const on = `${due.guessed ? "Usually the" : "On the"} ${ordinal(due.day)}`;
+  if (due.paidOn) return <span className="small block ok-note">{on} · paid {formatShort(due.paidOn)}</span>;
+  if (due.late) return <span className="small block warn-text">Due {formatDay(due.expected)} · not paid yet</span>;
+  return <span className="small block muted">{on} · next {formatDay(due.expected)}</span>;
 }

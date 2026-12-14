@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { assignForTargets, clearTarget, deleteCategory, moveMoney, setAssigned, setCategoryHome, setHidden, setTarget, type ActionResult } from "./actions";
+import { assignForTargets, clearTarget, deleteCategory, moveMoney, setAssigned, setCategoryHome, setDueDay, setHidden, setTarget, type ActionResult } from "./actions";
 import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
 
 const HOMES: { value: CategoryHome; label: string }[] = [
@@ -32,6 +32,7 @@ export function CategorySheet(props: {
   const [tDate, setTDate] = useState(c.targetSettings?.date ?? "");
   const [editingTarget, setEditingTarget] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dueDay, setDueDayText] = useState(c.dueDay ? String(c.dueDay) : "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -236,6 +237,21 @@ export function CategorySheet(props: {
                 : c.home === "bills"
                   ? "Shown on the Bills tab with what's going out of your Bills account."
                   : "Shown on the Pay period tab."}
+            </p>
+          </section>
+        )}
+
+        {c.home === "bills" && (
+          <section className="sheet-section">
+            <h3>Day it goes out</h3>
+            <form className="inline-form" onSubmit={(e) => { e.preventDefault(); run(() => setDueDay(c.id, dueDay)); }}>
+              <input inputMode="numeric" placeholder={c.due?.guessed ? String(c.due.day) : "e.g. 15"} value={dueDay}
+                onChange={(e) => setDueDayText(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                aria-label="Day of the month it goes out" className="day-input" />
+              <button className="btn btn-small" disabled={pending}>Save</button>
+            </form>
+            <p className="muted small">
+              {c.dueDay ? "Clear the box and save to let the app work it out from your transactions." : "Day of the month, 1–31. Leave blank and the app uses the day of its last payment."}
             </p>
           </section>
         )}

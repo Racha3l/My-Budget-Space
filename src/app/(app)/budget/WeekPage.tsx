@@ -3,7 +3,8 @@ import { TransactionList } from "@/components/TransactionList";
 import { getTransactions } from "@/lib/data";
 import { loadBudgetViews } from "@/lib/budget/views";
 import { loadWeek } from "@/lib/weeks/load";
-import { formatShort } from "@/lib/dates/iso";
+import { addDays, formatShort } from "@/lib/dates/iso";
+import { loadCardWeeks } from "@/lib/weeks/cards";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ViewToggle } from "./ViewToggle";
 import { WeekView } from "./WeekView";
@@ -30,7 +31,10 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
 
   const { week, periodWeeks } = data;
   // Category balances come from the pay period this week belongs to.
-  const { budget, all } = await loadBudgetViews(db, periodWeeks.period.key);
+  const { budget, all, choices } = await loadBudgetViews(db, periodWeeks.period.key);
+  // Credit card spending this week and the three before.
+  const cardWeekStarts = [0, 1, 2, 3].map((n) => addDays(week.start, -7 * n));
+  const cards = await loadCardWeeks(db, cardWeekStarts);
   const { rows } = await getTransactions(db, { ids: data.transactionIds, limit: 500 });
 
   const categories = all
@@ -62,6 +66,11 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
       allCategories={allCategories}
       uncategorisedSpent={uncategorisedSpent}
       readyToAssign={budget.readyToAssign}
+      choices={choices}
+      cards={cards.map((c) => ({
+        ...c,
+        weeks: cardWeekStarts.map((start, i) => ({ start, label: formatShort(start), spent: c.spent[i] })),
+      }))}
     >
       <TransactionList rows={rows} showAccount />
     </WeekView>

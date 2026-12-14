@@ -23,7 +23,7 @@ export function CategorySection(props: {
         groups={props.groups}
         onOpen={setOpenId}
         rowExtra={props.removeFromBills
-          ? (c) => <BillActionButton label="Remove" ariaLabel={`Remove ${c.name} from Bills`} action={() => setCategoryHome(c.id, "period")} />
+          ? (c) => <BillActionButton label="✕" className="icon-x" title="Remove from Bills" ariaLabel={`Remove ${c.name} from Bills`} action={() => setCategoryHome(c.id, "period")} />
           : undefined}
       />
       {open && (

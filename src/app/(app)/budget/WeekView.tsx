@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { formatMilliunits } from "@/lib/money";
+import { useState, useTransition } from "react";
+import { formatMilliunits, milliunitsToInput } from "@/lib/money";
 import { weeklyAllowance, type Pace } from "@/lib/weeks/weeks";
 import type { CategoryView } from "./BudgetView";
 import { CategorySheet } from "./CategorySheet";
+import { AddCategoriesButton, type CategoryChoice } from "./AddCategoriesButton";
+import { setCardLimit } from "./actions";
 import { ViewToggle } from "./ViewToggle";
 
 interface WeekCategory extends CategoryView {
@@ -26,6 +28,9 @@ export function WeekView(props: {
   allCategories: CategoryView[];
   uncategorisedSpent: number;
   readyToAssign: number;
+  choices: CategoryChoice[];
+  /** Credit card spending: this week first, then the weeks before. */
+  cards: CardWeekView[];
   children: React.ReactNode;
 }) {
   const { week, pace } = props;
@@ -144,6 +149,15 @@ export function WeekView(props: {
         top, not per category). Tap a category to assign or move money for the pay period {props.periodLabel}.
       </p>
 
+      <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>
+
+      {props.cards.length > 0 && (
+        <>
+          <h2 className="section-title">Credit cards</h2>
+          {props.cards.map((c) => <CardWeek key={c.id} card={c} />)}
+        </>
+      )}
+
       <h2 className="section-title">This week&rsquo;s transactions</h2>
       {props.children}
 
@@ -159,5 +173,89 @@ export function WeekView(props: {
         />
       )}
     </>
+  );
+}
+
+export interface CardWeekView {
+  id: string;
+  name: string;
+  limit: number | null;
+  /** This week first, then the weeks before. */
+  weeks: { start: string; label: string; spent: number }[];
+}
+
+/** One credit card: spent this week against your weekly limit, and recent weeks. */
+function CardWeek({ card }: { card: CardWeekView }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(card.limit ? milliunitsToInput(card.limit) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const [thisWeek, ...before] = card.weeks;
+  const spent = thisWeek?.spent ?? 0;
+  const left = card.limit != null ? card.limit - spent : null;
+  const pct = card.limit ? Math.min(100, Math.max(0, (spent / card.limit) * 100)) : 0;
+
+  const save = (value: string) =>
+    start(async () => {
+      const r = await setCardLimit(card.id, value);
+      if (r.ok) { setEditing(false); setError(null); } else setError(r.error);
+    });
+
+  return (
+    <section className="card pad stack card-week">
+      <div className="split-row">
+        <strong>{card.name}</strong>
+        {!editing && (
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>
+            {card.limit ? "Change limit" : "Set a weekly limit"}
+          </button>
+        )}
+      </div>
+      <div className="split-row">
+        <span>Spent this week</span>
+        <strong className={left != null && left < 0 ? "error-text" : undefined}>{formatMilliunits(spent)}</strong>
+      </div>
+      {card.limit != null && (
+        <>
+          <div className="pace-bar" role="img" aria-label={`Used ${Math.round(pct)}% of the weekly limit`}>
+            <div className={`pace-fill ${left! < 0 ? "over" : ""}`} style={{ width: `${pct}%` }} />
+          </div>
+          <span className={`small ${left! < 0 ? "error-text" : left! < card.limit * 0.2 ? "warn-text" : "muted"}`}>
+            {left! >= 0
+              ? `${formatMilliunits(left!)} left of your ${formatMilliunits(card.limit)} weekly limit`
+              : `${formatMilliunits(-left!)} over your ${formatMilliunits(card.limit)} weekly limit`}
+          </span>
+        </>
+      )}
+      {editing && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); save(text); }}>
+          <label className="field">
+            <span>Weekly limit</span>
+            <span className="currency-input">
+              <span aria-hidden>£</span>
+              <input inputMode="decimal" placeholder="0.00" value={text} onChange={(e) => setText(e.target.value)} aria-label="Weekly limit" autoFocus />
+            </span>
+          </label>
+          <div className="inline-form">
+            <button className="btn btn-primary btn-small" disabled={pending}>Save</button>
+            {card.limit != null && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={pending} onClick={() => save("")}>Remove limit</button>
+            )}
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => { setEditing(false); setError(null); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {error && <p className="error-text small" role="alert">{error}</p>}
+      {before.length > 0 && (
+        <ul className="card-weeks small muted" aria-label="Earlier weeks">
+          {before.map((w) => (
+            <li key={w.start}>
+              <span>Week of {w.label}</span>
+              <span className={card.limit != null && w.spent > card.limit ? "error-text" : undefined}>{formatMilliunits(w.spent)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

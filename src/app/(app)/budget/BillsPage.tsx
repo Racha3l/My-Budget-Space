@@ -1,12 +1,15 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadBills } from "@/lib/bills/load";
-import { formatShort } from "@/lib/dates/iso";
+import { addDays, formatDay, formatShort, todayInLondon } from "@/lib/dates/iso";
+import { categoryDue } from "@/lib/bills/category-due";
+import { paymentDatesByCategory } from "@/lib/bills/category-payments";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
 import { SkipBillButton } from "./SkipBillButton";
 import { AddBillButton, BillEditButton, ShowAgainButton } from "./BillEditor";
 import { CategorySection } from "./CategorySection";
+import { AddCategoriesButton } from "./AddCategoriesButton";
 import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
 
 /** Money going out of the Bills account in a pay period: paid, and still to come. */
@@ -29,7 +32,18 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   const { period, standingOrder: so } = data;
   // Categories you've put in Bills (only once your budget has started).
   const views = await loadBudgetViews(db, data.key);
-  const billGroups = views.period.key === data.key ? groupsIn(views.groups, "bills") : [];
+  const inBudget = views.period.key === data.key;
+  const billGroupsRaw = inBudget ? groupsIn(views.groups, "bills") : [];
+  // When each bill category goes out: your day, or the day of its last payment.
+  const billIds = billGroupsRaw.flatMap((g) => g.categories.map((c) => c.id));
+  const dates = await paymentDatesByCategory(db, views.ctx.categories, views.ctx.settings.rta_ynab_category_id, billIds, addDays(period.start, -100));
+  const today = todayInLondon();
+  const billGroups = billGroupsRaw.map((g) => ({
+    ...g,
+    categories: g.categories
+      .map((c) => ({ ...c, due: categoryDue(dates.get(c.id) ?? [], c.dueDay ?? null, period, today) }))
+      .sort((a, b) => (a.due?.expected ?? "9999").localeCompare(b.due?.expected ?? "9999")),
+  }));
   const range = `${formatShort(period.start)} – ${formatShort(period.end)}`;
   const spare = data.balance === null ? null : data.balance - data.upcomingTotal;
   const href = (k: string) => `/budget?view=bills&p=${k}`;
@@ -67,11 +81,16 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         )}
       </section>
 
-      {billGroups.length > 0 && (
+      {inBudget && (
         <>
           <h2 className="section-title">Bill categories</h2>
-          <p className="muted small scope-note">Tap one to assign or move money. Remove takes it out of Bills (back to Pay period).</p>
-          <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills />
+          {billGroups.length > 0 ? (
+            <>
+              <p className="muted small scope-note">Sorted by the day they go out. Tap one to assign money or set its day. ✕ takes it out of Bills.</p>
+              <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills />
+            </>
+          ) : <p className="muted small">No categories in Bills yet.</p>}
+          <div className="tools-row"><AddCategoriesButton home="bills" choices={views.choices} /></div>
         </>
       )}
 
@@ -93,7 +112,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 <span className="stack-tight">
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
-                    {u.late ? `Expected ${formatShort(u.expected)}, not seen yet` : `Around ${formatShort(u.expected)}`}
+                    {u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
                     {u.category ? ` · ${u.category}` : ""}
                     {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
                   </span>
@@ -174,7 +193,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <Link href={`/transactions/${b.id}`} className="row-link">
                     <span className="stack-tight">
                       <span>{b.label}</span>
-                      <span className="muted small">{formatShort(b.date)}{b.category ? ` · ${b.category}` : ""}</span>
+                      <span className="muted small">{formatDay(b.date)}{b.category ? ` · ${b.category}` : ""}</span>
                     </span>
                     <span className="money">{formatMilliunits(b.amount)}</span>
                   </Link>

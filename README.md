@@ -51,6 +51,7 @@ emails, GitHub, or anywhere public.**
    | 8 | `20261214000002_category_home.sql` |
    | 9 | `20261214000003_bill_rules.sql` |
    | 10 | `20261214000004_subscriptions_in_bills.sql` |
+   | 11 | `20261214000005_due_days_card_limits.sql` |
 
    If a file says something *already exists*, you've run it before: skip it
    and carry on with the next one.

@@ -51,6 +51,17 @@ export function formatShort(iso: IsoDate): string {
   return parseIso(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** e.g. "Mon 15 Dec". */
+export function formatDay(iso: IsoDate): string {
+  return parseIso(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** e.g. "15th". */
+export function ordinal(day: number): string {
+  const s = day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${s}`;
+}
+
 export function formatLong(iso: IsoDate): string {
   return parseIso(iso).toLocaleDateString("en-GB", {
     weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",

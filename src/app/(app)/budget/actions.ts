@@ -205,6 +205,37 @@ export async function setCategoryHome(categoryId: string, home: "period" | "week
   return done(`Moved to ${where}`);
 }
 
+/** The day of the month a bill category goes out (blank = work it out). */
+export async function setDueDay(categoryId: string, dayText: string): Promise<ActionResult> {
+  await requireUser();
+  if (!uuid.safeParse(categoryId).success) return { ok: false, error: "Not found." };
+  let day: number | null = null;
+  if (dayText.trim()) {
+    day = Number(dayText);
+    if (!Number.isInteger(day) || day < 1 || day > 31) return { ok: false, error: "Enter a day of the month from 1 to 31." };
+  }
+  const { error } = await createAdminClient().from("categories").update({ due_day: day }).eq("id", categoryId);
+  return error ? { ok: false, error: "Couldn't save that. Try again." } : done();
+}
+
+/** A weekly spending limit for a credit card (blank removes it). */
+export async function setCardLimit(accountId: string, amountText: string): Promise<ActionResult> {
+  await requireUser();
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(accountId)) return { ok: false, error: "Not found." };
+  const db = createAdminClient();
+  const { data: card } = await db.from("accounts").select("id").eq("id", accountId).eq("type", "creditCard").maybeSingle();
+  if (!card) return { ok: false, error: "Not found." };
+  if (!amountText.trim()) {
+    const { error } = await db.from("card_limits").delete().eq("account_id", accountId);
+    return error ? { ok: false, error: "Couldn't save that. Try again." } : done("Limit removed");
+  }
+  const amount = parsePoundsInput(amountText);
+  if (amount === null || amount <= 0) return { ok: false, error: "Enter an amount, like 50 or 75.50." };
+  const { error } = await db.from("card_limits")
+    .upsert({ account_id: accountId, weekly_limit: amount, updated_at: new Date().toISOString() });
+  return error ? { ok: false, error: "Couldn't save that. Try again." } : done("Limit saved");
+}
+
 const targetInput = z.object({
   categoryId: z.uuid(),
   type: z.enum(["set_aside", "refill", "by_date"]),
