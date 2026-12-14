@@ -52,6 +52,11 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   const regular = data.upcoming.filter((u) => u.kind === "regular");
   // Every category, for changing a payment's category.
   const pickChoices: PickCategory[] = views.groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
+  // Your "always put this payee in this category" rules, by payee.
+  const { data: ruleRows } = await db.from("payee_rules").select("payee_key,category_id");
+  const catName = new Map(views.ctx.categories.map((c) => [c.id, c.name]));
+  const rules: Rules = new Map((ruleRows ?? []).map((r) => [r.payee_key as string,
+    { categoryId: r.category_id as string, name: catName.get(r.category_id as string) ?? "A category" }]));
   const hasPayments = upcomingBills.length > 0 || so.left.length > 0 || regular.length > 0 || data.skipped.length > 0
     || !data.isFuture || data.notBills.length > 0 || data.hidden.length > 0;
 
@@ -131,9 +136,10 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
                     {u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
-                    {u.category ? ` · last time in ${u.category}` : ""}
+                    {u.category && !rules.has(u.key) ? ` · last time in ${u.category}` : ""}
                     {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
                   </span>
+                  <FutureCategory u={u} rules={rules} choices={pickChoices} />
                 </span>
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
@@ -156,8 +162,9 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className="muted small">
                     Usually {formatMilliunits(u.typical!)} a pay period{u.paidSoFar ? `, ${formatMilliunits(u.paidSoFar)} so far` : ""}
-                    {u.category ? ` · in ${u.category}` : ""}
+                    {u.category && !rules.has(u.key) ? ` · in ${u.category}` : ""}
                   </span>
+                  <FutureCategory u={u} rules={rules} choices={pickChoices} />
                 </span>
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
@@ -216,7 +223,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                       </span>
                       <span className="money">{formatMilliunits(b.amount)}</span>
                     </Link>
-                    <PaymentCategory b={b} choices={pickChoices} />
+                    <PaymentCategory b={b} rules={rules} choices={pickChoices} />
                   </div>
                   <BillEditButton bill={{ key: b.key, label: b.label, kind: "paid" }} />
                 </li>
@@ -239,7 +246,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   </span>
                   <span className="money muted">{formatMilliunits(b.amount)}</span>
                 </Link>
-                <PaymentCategory b={b} choices={pickChoices} />
+                <PaymentCategory b={b} rules={rules} choices={pickChoices} />
               </li>
             ))}
             {data.hidden.map((h) => (
@@ -272,17 +279,34 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
 }
 
 /** Under a payment: its category, as a button to change it (splits open the payment instead). */
-function PaymentCategory({ b, choices }: {
-  b: { id: string; label: string; category: string | null; categoryEdit?: "id" | "split" | "none"; categoryId?: string };
+function PaymentCategory({ b, rules, choices }: {
+  b: { id: string; key: string; label: string; category: string | null; categoryEdit?: "id" | "split" | "none"; categoryId?: string };
+  rules: Rules;
   choices: PickCategory[];
 }) {
+  const payeeKey = isPayeeKey(b.key) ? b.key : null;
   if (b.categoryEdit === "none") return <span className="pay-cat muted small">Transfer · no category needed</span>;
   if (b.categoryEdit === "split") {
     return <Link href={`/transactions/${b.id}`} className="pay-cat cat-chip">Split across categories <span aria-hidden>›</span></Link>;
   }
   return (
     <span className="pay-cat">
-      <PaymentCategoryButton transactionId={b.id} payee={b.label} categoryId={b.categoryId ?? ""} categoryName={b.category} choices={choices} />
+      <PaymentCategoryButton transactionId={b.id} payee={b.label} payeeKey={payeeKey} categoryId={b.categoryId ?? ""}
+        categoryName={b.category} rule={payeeKey ? rules.get(payeeKey) ?? null : null} choices={choices} />
+    </span>
+  );
+}
+
+type Rules = Map<string, { categoryId: string; name: string }>;
+const isPayeeKey = (k: string) => k.startsWith("payee:") || k.startsWith("import:");
+
+/** Under a payment still to come: the category its payee always goes to, or a button to choose one. */
+function FutureCategory({ u, rules, choices }: { u: { key: string; label: string }; rules: Rules; choices: PickCategory[] }) {
+  if (!isPayeeKey(u.key)) return null;
+  return (
+    <span className="future-cat">
+      <PaymentCategoryButton payee={u.label} payeeKey={u.key} categoryId="" categoryName={null}
+        rule={rules.get(u.key) ?? null} choices={choices} />
     </span>
   );
 }

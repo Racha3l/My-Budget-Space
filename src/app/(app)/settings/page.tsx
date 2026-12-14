@@ -5,6 +5,7 @@ import { periodByKey, shiftKey } from "@/lib/dates/pay-period";
 import { formatShort } from "@/lib/dates/iso";
 import { signOut } from "@/app/login/actions";
 import { SettingsForm } from "./SettingsForm";
+import { PayeeRules } from "./PayeeRules";
 
 export const metadata = { title: "Settings" };
 
@@ -12,6 +13,13 @@ export default async function SettingsPage() {
   const { supabase } = await requireUser();
   const [ctx, accounts] = await Promise.all([getBudgetContext(supabase), getAccounts(supabase)]);
   const open = accounts.filter((a) => !a.closed);
+  const { data: ruleRows } = await supabase.from("payee_rules").select("payee_key,label,category_id").order("label");
+  const catName = new Map(ctx.categories.map((c) => [c.id, c.name]));
+  const rules = (ruleRows ?? []).map((r) => ({
+    key: r.payee_key as string,
+    payee: r.label as string,
+    category: catName.get(r.category_id as string) ?? "A deleted category",
+  }));
 
   // Offer the last 12 pay periods (and the current setting) as start options.
   const keys = new Set<string>([ctx.startKey]);
@@ -33,6 +41,7 @@ export default async function SettingsPage() {
         periods={periods}
         accounts={open.map((a) => ({ id: a.id, name: a.name, type: a.type }))}
       />
+      <PayeeRules rules={rules} />
     </>
   );
 }

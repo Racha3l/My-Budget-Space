@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { saveTransaction } from "../actions";
+import { removePayeeRule, saveTransaction, setPayeeRule } from "../actions";
 
 export function TransactionForm(props: {
   id: string;
@@ -13,10 +13,17 @@ export function TransactionForm(props: {
   isTransfer: boolean;
   isInflow: boolean;
   groups: { name: string; categories: { id: string; name: string }[] }[];
+  payee: string;
+  /** Set when this payee can have an "always" rule. */
+  payeeKey: string | null;
+  /** The category this payee always goes to, if you set one. */
+  ruleCategoryId: string | null;
 }) {
   const router = useRouter();
   const [category, setCategory] = useState(props.category);
   const [memo, setMemo] = useState(props.memo);
+  const [always, setAlways] = useState(props.ruleCategoryId !== null);
+  const isCategoryId = /^[0-9a-f-]{36}$/i.test(category);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
@@ -30,6 +37,15 @@ export function TransactionForm(props: {
         approve: true,
       });
       if (!r.ok) return setError(r.error);
+      if (props.payeeKey && !approveOnly) {
+        if (always && isCategoryId && category !== props.ruleCategoryId) {
+          const rr = await setPayeeRule(props.payeeKey, category, props.payee);
+          if (!rr.ok) return setError(rr.error);
+        } else if ((!always || !isCategoryId) && props.ruleCategoryId) {
+          const rr = await removePayeeRule(props.payeeKey);
+          if (!rr.ok) return setError(rr.error);
+        }
+      }
       setError(null);
       setSaved(true);
       router.back();
@@ -52,7 +68,18 @@ export function TransactionForm(props: {
             ))}
           </select>
         </label>
-      ) : props.isTransfer ? (
+      ) : null}
+      {props.canCategorise && props.payeeKey && (
+        <label className="check-row">
+          <input type="checkbox" checked={always} disabled={!isCategoryId} onChange={(e) => setAlways(e.target.checked)} />
+          <span>
+            Always put {props.payee} payments in this category
+            {props.ruleCategoryId && props.ruleCategoryId !== category && always && isCategoryId
+              ? <span className="muted small block">Changes the category it always goes to.</span> : null}
+          </span>
+        </label>
+      )}
+      {props.canCategorise ? null : props.isTransfer ? (
         <p className="muted small">Transfer between your budget accounts: no category needed.</p>
       ) : null}
 

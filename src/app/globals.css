@@ -421,3 +421,12 @@ a.pay-cat.cat-chip { margin: 0 16px 12px; padding: 4px 10px; }
   padding: 4px 10px; cursor: pointer; overflow-wrap: anywhere; text-align: left;
 }
 .pick-row.on { font-weight: 600; }
+.chip-tag { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: var(--brand); color: var(--brand-ink); border-radius: 999px; padding: 1px 6px; }
+.future-cat { display: block; margin-top: 6px; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 0.9rem; }
+.check-row input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.sheet input[type=search] {
+  width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+}
+.cat-chip { white-space: nowrap; }

@@ -8,6 +8,7 @@ import { serverEnv } from "@/lib/env";
 import { RTA } from "@/lib/budget/categories";
 import { updateYnabTransactions, type YnabTransactionPatch } from "@/lib/ynab/client";
 import { formatMilliunits, parsePoundsInput } from "@/lib/money";
+import { applyPayeeRules } from "@/lib/payee-rules/apply";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
@@ -206,6 +207,49 @@ export async function recategoriseSplit(id: string, changes: { subId: string; ca
     const override = ch.category && ynabOf.get(ch.category) !== sub.ynab_category_id ? ch.category : null;
     await db.from("subtransactions").update({ app_category_id: override }).eq("id", sub.id);
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const payeeKeyInput = z.string().regex(/^(payee|import):./).max(220);
+
+export type RuleResult = { ok: true; moved: number } | { ok: false; error: string };
+
+/**
+ * "Always put this payee's payments in this category": saves the rule, then
+ * moves this payee's new imports and uncategorised payments there now.
+ * Later imports are moved after each sync.
+ */
+export async function setPayeeRule(key: string, categoryId: string, label: string): Promise<RuleResult> {
+  await requireUser();
+  const k = payeeKeyInput.safeParse(key);
+  const c = z.uuid().safeParse(categoryId);
+  const name = label.trim().slice(0, 200) || key.replace(/^\w+:/, "");
+  if (!k.success || !c.success) return { ok: false, error: "Pick a category (not Ready to Assign or none)." };
+  const db = createAdminClient();
+  const { data: cat } = await db.from("categories").select("id").eq("id", c.data).maybeSingle();
+  if (!cat) return { ok: false, error: "That category no longer exists." };
+  const { error } = await db.from("payee_rules")
+    .upsert({ payee_key: k.data, category_id: c.data, label: name, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, error: error.message };
+  let moved = 0;
+  try {
+    moved = await applyPayeeRules(db, { payeeKey: k.data });
+  } catch (e) {
+    revalidatePath("/", "layout");
+    return { ok: false, error: `Rule saved, but older payments weren't moved: ${e instanceof Error ? e.message : e}` };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, moved };
+}
+
+/** Stops a payee's payments going into a category automatically. Nothing already moved changes. */
+export async function removePayeeRule(key: string): Promise<SaveResult> {
+  await requireUser();
+  const k = payeeKeyInput.safeParse(key);
+  if (!k.success) return { ok: false, error: "Not found." };
+  const { error } = await createAdminClient().from("payee_rules").delete().eq("payee_key", k.data);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/", "layout");
   return { ok: true };
 }

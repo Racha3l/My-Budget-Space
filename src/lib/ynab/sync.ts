@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getBudgetDelta, YnabError } from "./client";
 import { mapBudgetDelta } from "./map";
 import { decideSync } from "./rate-limit";
+import { applyPayeeRules } from "@/lib/payee-rules/apply";
 
 export type SyncResult =
   | { status: "synced"; changed: number; serverKnowledge: number }
@@ -64,6 +65,16 @@ export async function syncFromYnab({ force = false } = {}): Promise<SyncResult> 
     await upsertAll("ynab_categories", rows.categories);
     await upsertAll("transactions", rows.transactions);
     await upsertAll("subtransactions", rows.subtransactions);
+
+    // Your payee rules: put new imports from those payees in your category.
+    // A failure here mustn't lose the sync, so it's only logged.
+    if (rows.transactions.length) {
+      try {
+        await applyPayeeRules(db, { ids: rows.transactions.map((t) => t.id) });
+      } catch (e) {
+        console.error("Payee rules not applied:", e instanceof Error ? e.message : e);
+      }
+    }
 
     await db.from("ynab_sync_state").upsert({
       budget_id: budgetKey,

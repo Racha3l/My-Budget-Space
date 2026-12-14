@@ -7,6 +7,7 @@ import { formatLong } from "@/lib/dates/iso";
 import { requireUser } from "@/lib/supabase/server";
 import { TransactionForm } from "./TransactionForm";
 import { SplitEditor, SplitRecategorise } from "./SplitEditor";
+import { payeeKey } from "@/lib/payee-rules/rules";
 
 export const metadata = { title: "Transaction" };
 
@@ -15,6 +16,14 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
   const { supabase } = await requireUser();
   const [t, tree] = await Promise.all([getTransaction(supabase, id), getCategoryTree(supabase)]);
   if (!t) notFound();
+
+  // "Always put this payee in this category": the payee's rule, if any.
+  const { data: raw } = await supabase.from("transactions")
+    .select("payee_id,import_payee_name,transfer_account_id").eq("id", id).maybeSingle();
+  const key = raw ? payeeKey(raw) : null;
+  const { data: rule } = key
+    ? await supabase.from("payee_rules").select("category_id").eq("payee_key", key).maybeSingle()
+    : { data: null };
 
   const groups = tree.groups
     .map((g) => ({
@@ -54,6 +63,9 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
         isTransfer={t.isTransfer}
         isInflow={t.amount > 0}
         groups={groups}
+        payee={t.payeeName}
+        payeeKey={t.needsCategory ? key : null}
+        ruleCategoryId={(rule?.category_id as string | undefined) ?? null}
       />
 
       {t.needsCategory && (
