@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
 import { getCategoryTree, getStandingOrderIds, makeCategoryResolver, RTA, transactionIdsInCategory } from "@/lib/budget/categories";
+import { payeeKey } from "@/lib/payee-rules/rules";
 
 export interface AccountRow {
   id: string;
@@ -30,6 +31,8 @@ export interface TransactionView {
   isTransfer: boolean;
   /** False for transfers between budget accounts and for splits. */
   needsCategory: boolean;
+  /** For "always put this payee in a category" (null when that doesn't apply). */
+  payeeKey: string | null;
   subtransactions: { id: string; amount: number; memo: string | null; categoryId: string | null; categoryName: string | null; payeeName: string | null }[];
 }
 
@@ -251,6 +254,7 @@ function toView(t: any, maps: Lookups, subs: TransactionView["subtransactions"])
     categoryName: isStandingOrder ? "Weekly standing order" : subs.length ? "Split" : categoryLabel(maps, t),
     isTransfer: isStandingOrder || Boolean(t.transfer_account_id),
     needsCategory: !transferToBudget && subs.length === 0,
+    payeeKey: !transferToBudget && !isStandingOrder && subs.length === 0 ? payeeKey(t) : null,
     subtransactions: subs,
   };
 }

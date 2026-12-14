@@ -5,6 +5,7 @@ import { loadBudgetViews } from "@/lib/budget/views";
 import { loadWeek } from "@/lib/weeks/load";
 import { addDays, formatShort } from "@/lib/dates/iso";
 import { loadCardWeeks } from "@/lib/weeks/cards";
+import { loadPayeeRules } from "@/lib/payee-rules/load";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ViewToggle } from "./ViewToggle";
 import { WeekView } from "./WeekView";
@@ -31,11 +32,16 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
 
   const { week, periodWeeks } = data;
   // Category balances come from the pay period this week belongs to.
-  const { budget, all, choices } = await loadBudgetViews(db, periodWeeks.period.key);
+  const { budget, all, choices, groups, ctx } = await loadBudgetViews(db, periodWeeks.period.key);
   // Credit card spending this week and the three before.
   const cardWeekStarts = [0, 1, 2, 3].map((n) => addDays(week.start, -7 * n));
   const cards = await loadCardWeeks(db, cardWeekStarts);
-  const { rows } = await getTransactions(db, { ids: data.transactionIds, limit: 500 });
+  const [{ rows }, rules] = await Promise.all([
+    getTransactions(db, { ids: data.transactionIds, limit: 500 }),
+    loadPayeeRules(db, ctx.categories),
+  ]);
+  // Every category, for changing a transaction's category from this list.
+  const pickChoices = groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
 
   const categories = all
     .filter((c) => c.home === "week")
@@ -72,7 +78,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
         weeks: cardWeekStarts.map((start, i) => ({ start, label: formatShort(start), spent: c.spent[i] })),
       }))}
     >
-      <TransactionList rows={rows} showAccount />
+      <TransactionList rows={rows} showAccount editing={{ choices: pickChoices, rules }} />
     </WeekView>
   );
 }

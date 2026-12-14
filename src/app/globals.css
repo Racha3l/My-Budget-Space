@@ -430,3 +430,5 @@ a.pay-cat.cat-chip { margin: 0 16px 12px; padding: 4px 10px; }
   border: 1px solid var(--line); background: var(--surface); color: var(--text);
 }
 .cat-chip { white-space: nowrap; }
+.txn-li .txn { padding-bottom: 4px; }
+.txn-chip { display: block; padding: 0 16px 12px; }

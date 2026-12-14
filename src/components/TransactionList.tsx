@@ -1,13 +1,18 @@
 import Link from "next/link";
 import type { TransactionView } from "@/lib/data";
 import { Money } from "./Money";
+import { PaymentCategoryButton, type PickCategory } from "@/app/(app)/budget/PaymentCategoryButton";
+import type { PayeeRules } from "@/lib/payee-rules/load";
+
+/** Turns on a category button (with "Always put … in this category") under each transaction. */
+export interface CategoryEditing { choices: PickCategory[]; rules: PayeeRules }
 
 function dayLabel(iso: string) {
   const d = new Date(`${iso}T12:00:00Z`);
   return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-export function TransactionList({ rows, showAccount }: { rows: TransactionView[]; showAccount: boolean }) {
+export function TransactionList({ rows, showAccount, editing }: { rows: TransactionView[]; showAccount: boolean; editing?: CategoryEditing }) {
   if (rows.length === 0) return <p className="empty">No transactions found.</p>;
 
   const byDay = new Map<string, TransactionView[]>();
@@ -19,8 +24,10 @@ export function TransactionList({ rows, showAccount }: { rows: TransactionView[]
         <section key={day}>
           <h3 className="day-heading">{dayLabel(day)}</h3>
           <ul className="card list">
-            {list.map((t) => (
-              <li key={t.id}>
+            {list.map((t) => {
+              const chip = editing && t.needsCategory && !t.isTransfer;
+              return (
+              <li key={t.id} className={chip ? "txn-li" : undefined}>
                 <Link href={`/transactions/${t.id}`} className="txn">
                 <div className="txn-main">
                   <div className="txn-payee">
@@ -28,8 +35,8 @@ export function TransactionList({ rows, showAccount }: { rows: TransactionView[]
                     {t.payeeName}
                   </div>
                   <div className="txn-sub muted small">
-                    {t.categoryName ?? (t.needsCategory ? <span className="warn-text">Uncategorised</span> : "Transfer")}
-                    {showAccount && <> · {t.accountName}</>}
+                    {chip ? null : t.categoryName ?? (t.needsCategory ? <span className="warn-text">Uncategorised</span> : "Transfer")}
+                    {showAccount && <>{chip ? "" : " · "}{t.accountName}</>}
                     {t.cleared === "uncleared" && <> · pending</>}
                   </div>
                   {t.memo && <div className="txn-memo small">{t.memo}</div>}
@@ -46,8 +53,16 @@ export function TransactionList({ rows, showAccount }: { rows: TransactionView[]
                 </div>
                 <Money value={t.amount} colour />
                 </Link>
+                {chip && (
+                  <span className="txn-chip">
+                    <PaymentCategoryButton transactionId={t.id} payee={t.payeeName} payeeKey={t.payeeKey}
+                      categoryId={t.categoryId ?? ""} categoryName={t.categoryId ? t.categoryName : null}
+                      rule={t.payeeKey ? editing.rules.get(t.payeeKey) ?? null : null} choices={editing.choices} />
+                  </span>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ))}

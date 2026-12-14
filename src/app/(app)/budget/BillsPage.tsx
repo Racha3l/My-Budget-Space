@@ -12,6 +12,7 @@ import { CategorySection } from "./CategorySection";
 import { AddCategoriesButton } from "./AddCategoriesButton";
 import { PaymentCategoryButton, type PickCategory } from "./PaymentCategoryButton";
 import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
+import { loadPayeeRules, type PayeeRules } from "@/lib/payee-rules/load";
 
 /** Money going out of the Bills account in a pay period: paid, and still to come. */
 export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodKey?: string }) {
@@ -53,10 +54,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   // Every category, for changing a payment's category.
   const pickChoices: PickCategory[] = views.groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
   // Your "always put this payee in this category" rules, by payee.
-  const { data: ruleRows } = await db.from("payee_rules").select("payee_key,category_id");
-  const catName = new Map(views.ctx.categories.map((c) => [c.id, c.name]));
-  const rules: Rules = new Map((ruleRows ?? []).map((r) => [r.payee_key as string,
-    { categoryId: r.category_id as string, name: catName.get(r.category_id as string) ?? "A category" }]));
+  const rules = await loadPayeeRules(db, views.ctx.categories);
   const hasPayments = upcomingBills.length > 0 || so.left.length > 0 || regular.length > 0 || data.skipped.length > 0
     || !data.isFuture || data.notBills.length > 0 || data.hidden.length > 0;
 
@@ -297,7 +295,7 @@ function PaymentCategory({ b, rules, choices }: {
   );
 }
 
-type Rules = Map<string, { categoryId: string; name: string }>;
+type Rules = PayeeRules;
 const isPayeeKey = (k: string) => k.startsWith("payee:") || k.startsWith("import:");
 
 /** Under a payment still to come: the category its payee always goes to, or a button to choose one. */
