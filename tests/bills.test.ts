@@ -137,3 +137,12 @@ describe("applyBillRules", () => {
     expect(applyBillRules([], rules, p, "2027-02-01")).toEqual([]);
   });
 });
+
+describe("startsInBills", () => {
+  it("puts subscription groups in Bills", async () => {
+    const { startsInBills } = await import("@/lib/budget/homes");
+    expect(startsInBills("Subscriptions")).toBe(true);
+    expect(startsInBills("My subscription stuff")).toBe(true);
+    expect(startsInBills("Expenses")).toBe(false);
+  });
+});

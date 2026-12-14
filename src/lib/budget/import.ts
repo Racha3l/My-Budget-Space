@@ -2,6 +2,7 @@ import "server-only";
 import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getYnabCategories } from "@/lib/ynab/client";
+import { startsInBills } from "./homes";
 
 const INTERNAL_GROUP = "Internal Master Category";
 const CREDIT_CARD_GROUP = "Credit Card Payments";
@@ -56,6 +57,8 @@ export async function importCategoriesFromYnab(): Promise<{ groups: number; cate
       hidden: c.hidden,
       ynab_category_id: c.id,
       sort_order: g.categories.indexOf(c),
+      // Subscriptions go in Bills automatically.
+      bills: startsInBills(g.name),
       // YNAB names each credit card payment category after its card account.
       credit_card_account_id:
         g.name === CREDIT_CARD_GROUP

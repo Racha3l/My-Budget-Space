@@ -9,6 +9,7 @@ import { loadBudget } from "@/lib/budget/load";
 import { targetStatuses } from "@/lib/budget/target-status";
 import { importCategoriesFromYnab } from "@/lib/budget/import";
 import { RTA } from "@/lib/budget/categories";
+import { startsInBills } from "@/lib/budget/homes";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -104,10 +105,17 @@ export async function addCategory(groupId: string, nameText: string): Promise<Ac
   const n = name.safeParse(nameText);
   if (!n.success || !uuid.safeParse(groupId).success) return { ok: false, error: "Enter a name." };
   const db = createAdminClient();
-  const { data } = await db.from("categories").select("sort_order").eq("group_id", groupId)
-    .order("sort_order", { ascending: false }).limit(1);
-  const { error } = await db.from("categories")
-    .insert({ group_id: groupId, name: n.data, sort_order: (data?.[0]?.sort_order ?? -1) + 1 });
+  const [{ data }, { data: group }] = await Promise.all([
+    db.from("categories").select("sort_order").eq("group_id", groupId).order("sort_order", { ascending: false }).limit(1),
+    db.from("category_groups").select("name").eq("id", groupId).maybeSingle(),
+  ]);
+  const { error } = await db.from("categories").insert({
+    group_id: groupId,
+    name: n.data,
+    sort_order: (data?.[0]?.sort_order ?? -1) + 1,
+    // Subscriptions go in Bills automatically.
+    bills: startsInBills((group?.name as string | undefined) ?? ""),
+  });
   return error ? { ok: false, error: error.message } : done();
 }
 

@@ -7,3 +7,8 @@ export function groupsIn<G extends { categories: { home?: CategoryHome }[] }>(gr
     .map((g) => ({ ...g, categories: g.categories.filter((c) => (c.home ?? "period") === home) }))
     .filter((g) => g.categories.length > 0);
 }
+
+/** Categories in a group like "Subscriptions" start out in Bills. */
+export function startsInBills(groupName: string): boolean {
+  return /subscription/i.test(groupName);
+}
