@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import { formatMilliunits, milliunitsToInput } from "@/lib/money";
+import { applyAmountInput, formatMilliunits, milliunitsToInput } from "@/lib/money";
 import { assignForTargets, clearTarget, deleteCategory, moveCategoryToGroup, moveMoney, renameItem, setAssigned, setCategoryHome, setDueDay, setHidden, setTarget, type ActionResult } from "./actions";
 import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
 
@@ -128,7 +128,14 @@ export function CategorySheet(props: {
 
         <section className="sheet-section">
           <h3>Assigned this period</h3>
-          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); run(() => setAssigned(periodKey, c.id, assigned)); }}>
+          <form className="inline-form" onSubmit={(e) => {
+            e.preventDefault();
+            // "+20" adds to what's assigned; "-5" takes some off.
+            const amount = applyAmountInput(assigned, c.assigned);
+            const text = amount === null ? assigned : milliunitsToInput(amount);
+            setAssignedText(text);
+            run(() => setAssigned(periodKey, c.id, text));
+          }}>
             <span className="currency-input">
               <span aria-hidden>£</span>
               <input inputMode="decimal" value={assigned} onChange={(e) => setAssignedText(e.target.value)}
@@ -136,6 +143,7 @@ export function CategorySheet(props: {
             </span>
             <button className="btn btn-primary" disabled={pending}>Save</button>
           </form>
+          <p className="muted small">Type +20 to add £20, or -5 to take £5 off.</p>
         </section>
 
         <section className="sheet-section">

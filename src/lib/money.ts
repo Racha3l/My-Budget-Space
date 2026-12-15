@@ -21,6 +21,17 @@ export function parsePoundsInput(input: string): number | null {
   return poundsToMilliunits(Number(cleaned));
 }
 
+/**
+ * An amount typed over an existing one. "+20" adds £20 and "-5" takes off £5
+ * (like YNAB); anything else replaces it. Null if it isn't an amount.
+ */
+export function applyAmountInput(input: string, current: number): number | null {
+  const t = input.trim();
+  const change = /^[+-]/.test(t) ? parsePoundsInput(t.slice(1)) : null;
+  if (change !== null) return t.startsWith("+") ? current + change : current - change;
+  return parsePoundsInput(t);
+}
+
 /** Milliunits → "12.50" for an input box. */
 export function milliunitsToInput(milliunits: number): string {
   return (milliunits / 1000).toFixed(2);

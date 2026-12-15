@@ -47,8 +47,20 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
     .filter((c) => c.home === "week")
     .map((c) => ({ ...c, spentThisWeek: data.byCategory.get(c.id) ?? 0 }));
   // The weekly categories in their groups, for the same columns as YNAB.
+  // Each column is for this week alone: assigned = the month's ÷ its weeks,
+  // activity = this week's spending, available = what's left of that.
+  const weekCount = Math.max(1, periodWeeks.standingOrderDays.length);
   const weekGroups = groups
-    .map((g) => ({ ...g, categories: g.categories.filter((c) => c.home === "week") }))
+    .map((g) => ({
+      ...g,
+      categories: g.categories
+        .filter((c) => c.home === "week")
+        .map((c) => {
+          const assigned = Math.floor(c.assigned / weekCount / 10) * 10;
+          const spent = data.byCategory.get(c.id) ?? 0;
+          return { ...c, assigned, activity: -spent, available: assigned - spent };
+        }),
+    }))
     .filter((g) => g.categories.length > 0);
   const uncategorisedSpent = data.byCategory.get("uncategorised") ?? 0;
   const allCategories = all;

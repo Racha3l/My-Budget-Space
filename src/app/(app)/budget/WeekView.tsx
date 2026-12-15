@@ -112,9 +112,10 @@ export function WeekView(props: {
         </ul>
       )}
       <p className="muted small scope-note top-gap">
-        Assigned, Activity and Available are this month&rsquo;s figures, as in YNAB. Under each
-        category is what you&rsquo;ve spent from it this week; together that comes off your weekly
-        amount at the top. Tap a category to assign or move money for {props.periodLabel}.
+        Assigned, Activity and Available are for this week only: the month&rsquo;s assigned ÷ its
+        weeks, this week&rsquo;s spending, and what&rsquo;s left of it. Together your spending comes off
+        your weekly amount at the top. Tap a category to assign or move money for the whole month
+        ({props.periodLabel}).
       </p>
 
       <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>

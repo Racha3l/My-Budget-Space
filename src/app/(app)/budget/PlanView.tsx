@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { formatMilliunits, milliunitsToInput, parsePoundsInput } from "@/lib/money";
+import { applyAmountInput, formatMilliunits, milliunitsToInput, parsePoundsInput } from "@/lib/money";
 import { clearPlan, fillPlan, setExpectedIncome, setPlanAmount } from "./plan-actions";
 import type { ActionResult } from "./actions";
 import { ActivityToggle } from "./BudgetView";
@@ -161,8 +161,14 @@ function PlanRowItem({ row, value, onSave, showActivity }: {
     ? `Target needs ${formatMilliunits(row.targetNeeded)}`
     : row.assignedNow ? `${formatMilliunits(row.assignedNow)} this month` : null;
   // What the category would have: carried in + planned + that month's activity.
-  const typed = parsePoundsInput(text);
+  // "+20" adds to what's planned; "-5" takes some off.
+  const typed = applyAmountInput(text, value);
   const available = row.carried + (typed ?? value) + row.activity;
+  const save = () => {
+    const resolved = /^\s*[+-]/.test(text) && typed !== null ? (typed ? milliunitsToInput(typed) : "") : text;
+    setText(resolved);
+    onSave(row.id, resolved);
+  };
   return (
     <li className="plan-row">
       <span className="cat-name">
@@ -172,7 +178,7 @@ function PlanRowItem({ row, value, onSave, showActivity }: {
       <span className="currency-input plan-input">
         <span aria-hidden>£</span>
         <input inputMode="decimal" placeholder="0.00" value={text} onChange={(e) => setText(e.target.value)}
-          onBlur={() => onSave(row.id, text)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          onBlur={save} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           onFocus={(e) => e.target.select()} aria-label={`Planned for ${row.name}`} />
       </span>
       {showActivity && (
