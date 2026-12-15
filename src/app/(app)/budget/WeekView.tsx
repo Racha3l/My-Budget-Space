@@ -73,11 +73,15 @@ export function WeekView(props: {
         <div className="week-figures">
           <div className="week-left">
             <span className="muted small">Available this week</span>
-            <span className={`amount ${week.allowance < props.standingOrder ? "neg" : "pos"}`}>{formatMilliunits(week.allowance)}</span>
+            <span className={`amount ${week.left < 0 ? "neg" : "pos"}`}>{formatMilliunits(week.left)}</span>
+            <span className="muted small">after {formatMilliunits(week.spent)} spent</span>
           </div>
           <div className="week-left">
             <span className="muted small">Weekly max</span>
-            <span className="amount">{formatMilliunits(props.standingOrder)}</span>
+            <span className={`amount ${week.cutBy > 0 ? "neg" : ""}`}>{formatMilliunits(week.allowance)}</span>
+            <span className="muted small">
+              {week.cutBy > 0 ? `${formatMilliunits(props.standingOrder)} less ${formatMilliunits(week.cutBy)}` : props.amountInfo.own ? "Your amount" : "Worked out from the month"}
+            </span>
           </div>
         </div>
         <div className="pace-bar" role="img" aria-label={`Spent ${Math.round(spentPct)}% of this week's allowance`}>
@@ -87,7 +91,6 @@ export function WeekView(props: {
         {paceText && <p className={`pace-text ${pace!.status}`}>{paceText}</p>}
         <dl className="stats">
           <div><dt>Spent so far</dt><dd className={week.left < 0 ? "neg-text" : ""}>{formatMilliunits(week.spent)}</dd></div>
-          <div><dt>Left</dt><dd className={week.left < 0 ? "neg-text" : week.left > 0 ? "pos-text" : ""}>{formatMilliunits(week.left)}</dd></div>
           {pace && <div><dt>Days left</dt><dd>{pace.daysLeft} {pace.daysLeft === 1 ? "day" : "days"}</dd></div>}
           {pace && <div><dt>Per day</dt><dd>{formatMilliunits(pace.perDay)}</dd></div>}
         </dl>
