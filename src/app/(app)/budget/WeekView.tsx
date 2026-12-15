@@ -42,6 +42,8 @@ export function WeekView(props: {
   const spentThisWeek = new Map(props.categories.map((c) => [c.id, c.spentThisWeek]));
   const open = props.allCategories.find((c) => c.id === openId) ?? null;
   const spentPct = week.allowance > 0 ? Math.min(100, (week.spent / week.allowance) * 100) : week.spent > 0 ? 100 : 0;
+  // Red whenever spending is over this week's amount (any week), or behind pace.
+  const isOver = week.left < 0 || (pace !== null && pace.status === "over");
   const expectedPct = pace && week.allowance > 0 ? Math.min(100, (pace.expectedByToday / week.allowance) * 100) : null;
 
   const paceText = pace && {
@@ -68,19 +70,24 @@ export function WeekView(props: {
       </header>
 
       <section className="card week-hero" aria-live="polite">
-        <div className="week-left">
-          <span className="muted small">Left this week</span>
-          <span className={`amount ${week.left < 0 ? "neg" : "pos"}`}>{formatMilliunits(week.left)}</span>
-          <span className="muted small">of {formatMilliunits(week.allowance)}</span>
+        <div className="week-figures">
+          <div className="week-left">
+            <span className="muted small">Available this week</span>
+            <span className={`amount ${week.allowance < props.standingOrder ? "neg" : "pos"}`}>{formatMilliunits(week.allowance)}</span>
+          </div>
+          <div className="week-left">
+            <span className="muted small">Weekly max</span>
+            <span className="amount">{formatMilliunits(props.standingOrder)}</span>
+          </div>
         </div>
         <div className="pace-bar" role="img" aria-label={`Spent ${Math.round(spentPct)}% of this week's allowance`}>
-          <div className={`pace-fill ${pace && (pace.status === "over" || pace.status === "over-allowance") ? "over" : ""}`} style={{ width: `${spentPct}%` }} />
+          <div className={`pace-fill ${isOver ? "over" : ""}`} style={{ width: `${spentPct}%` }} />
           {expectedPct !== null && <div className="pace-mark" style={{ left: `calc(${expectedPct}% - 1px)` }} title="Where you'd normally be by today" />}
         </div>
         {paceText && <p className={`pace-text ${pace!.status}`}>{paceText}</p>}
         <dl className="stats">
-          <div><dt>This week&rsquo;s amount</dt><dd>{formatMilliunits(week.allowance)}</dd></div>
-          <div><dt>Spent so far</dt><dd>{formatMilliunits(week.spent)}</dd></div>
+          <div><dt>Spent so far</dt><dd className={week.left < 0 ? "neg-text" : ""}>{formatMilliunits(week.spent)}</dd></div>
+          <div><dt>Left</dt><dd className={week.left < 0 ? "neg-text" : week.left > 0 ? "pos-text" : ""}>{formatMilliunits(week.left)}</dd></div>
           {pace && <div><dt>Days left</dt><dd>{pace.daysLeft} {pace.daysLeft === 1 ? "day" : "days"}</dd></div>}
           {pace && <div><dt>Per day</dt><dd>{formatMilliunits(pace.perDay)}</dd></div>}
         </dl>
