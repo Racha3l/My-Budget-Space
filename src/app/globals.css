@@ -110,7 +110,7 @@ h2, h3 { margin: 0; }
 
 /* Sync */
 .sync { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
-.sync .error-text { flex-basis: 100%; }
+.sync .error-text, .sync .ok-note { flex-basis: 100%; margin: 0; }
 
 /* Home */
 .hero { display: flex; flex-direction: column; gap: 4px; padding: 20px; align-items: flex-start; }

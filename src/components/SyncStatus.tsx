@@ -23,24 +23,46 @@ export function SyncStatus({ lastSyncedAt, lastError }: { lastSyncedAt: string |
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const autoRan = useRef(false);
 
   const run = (force: boolean) =>
     start(async () => {
-      const r = await syncNow(force);
+      let r: Awaited<ReturnType<typeof syncNow>>;
+      try {
+        r = await syncNow(force);
+      } catch (e) {
+        // After an update the page can hold an old version of the app, and the
+        // server no longer recognises its request: reloading fixes that.
+        const text = e instanceof Error ? e.message : String(e);
+        if (/server action|failed to find/i.test(text)) {
+          if (force) window.location.reload();
+          return;
+        }
+        if (force) setMessage("Couldn't sync. Check your connection and try again.");
+        return;
+      }
       if (r.status === "synced") {
         setMessage(null);
+        if (force) setNote(r.changed > 0 ? "Updated from YNAB." : "Up to date. Nothing new in YNAB.");
         router.refresh();
       } else if (r.status === "error") {
+        setNote(null);
         setMessage(r.message);
       } else if (force && r.reason === "cooldown") {
-        setMessage("Just synced — try again in a few seconds.");
+        setNote("Just synced. Try again in a few seconds.");
       } else if (r.reason === "hourly-limit") {
-        setMessage("Paused to stay within YNAB's hourly limit.");
+        setMessage("Paused to stay within YNAB's hourly limit. Try again later.");
       }
       setNow(Date.now());
     });
+
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 6000);
+    return () => clearTimeout(t);
+  }, [note]);
 
   useEffect(() => {
     // The clock starts after hydration, so server and client HTML match.
@@ -66,9 +88,18 @@ export function SyncStatus({ lastSyncedAt, lastError }: { lastSyncedAt: string |
       <span className="muted small">
         {pending ? "Syncing with YNAB…" : `YNAB synced ${now ? ago(lastSyncedAt, now) : "…"}`}
       </span>
-      <button className="btn btn-small" onClick={() => run(true)} disabled={pending}>
-        Sync now
+      <button
+        className="btn btn-small"
+        onClick={() => {
+          setNote(null);
+          setMessage(null);
+          run(true);
+        }}
+        disabled={pending}
+      >
+        {pending ? "Syncing…" : "Sync now"}
       </button>
+      {note && !pending && !error && <p className="ok-note small" role="status">{note}</p>}
       {error && !pending && <p className="error-text small" role="alert">{error}</p>}
     </div>
   );
