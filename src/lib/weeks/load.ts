@@ -13,12 +13,10 @@ export interface PeriodWeeks {
   period: PayPeriod;
   /** Assigned to weekly-spending categories this month. */
   spendingMoney: number;
-  /** What the weekly standing order should be this month. */
+  /** The weekly amount (and standing order) this month. */
   standingOrder: number;
-  /** True when the weekly maximum is worked out (not one you set). */
-  maxIsAuto: boolean;
-  /** What the weekly categories started the month with. */
-  monthMoney: number;
+  /** True when the weekly amount is one you set (not worked out from the month). */
+  allowanceIsOwn: boolean;
   standingOrderDays: IsoDate[];
   weeks: WeekResult[];
 }
@@ -65,24 +63,20 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
   const weeklyIds = new Set(weekly.map((c) => c.id));
   const lastDay = addDays(days.at(-1) ?? period.end, 6);
 
-  // Money each weekly category had at the start of the month, and what was assigned.
+  // What was assigned to weekly categories this month (YNAB's figures where linked).
   const ynabIds = weekly.map((c) => c.ynab_category_id).filter(Boolean) as string[];
   const [{ data: figures }, { data: assignments }, { data: onBudget }] = await Promise.all([
     ynabIds.length
-      ? db.from("ynab_month_categories").select("ynab_category_id,budgeted,activity,balance").eq("month", monthKey).in("ynab_category_id", ynabIds)
-      : Promise.resolve({ data: [] as { ynab_category_id: string; budgeted: number; activity: number; balance: number }[] }),
+      ? db.from("ynab_month_categories").select("ynab_category_id,budgeted").eq("month", monthKey).in("ynab_category_id", ynabIds)
+      : Promise.resolve({ data: [] as { ynab_category_id: string; budgeted: number }[] }),
     db.from("assignments").select("category_id,amount").eq("period_key", monthKey).in("category_id", [...weeklyIds]),
     db.from("accounts").select("id").eq("on_budget", true).eq("deleted", false),
   ]);
-  const fig = new Map((figures ?? []).map((f) => [f.ynab_category_id as string, f]));
+  const fig = new Map((figures ?? []).map((f) => [f.ynab_category_id as string, Number(f.budgeted)]));
   const assignedById = new Map((assignments ?? []).map((a) => [a.category_id as string, Number(a.amount)]));
-  const startOfMonth = new Map(weekly.map((c) => {
-    const f = c.ynab_category_id ? fig.get(c.ynab_category_id) : undefined;
-    return [c.id, f ? Number(f.balance) - Number(f.activity) : assignedById.get(c.id) ?? 0];
-  }));
   const spendingMoney = weekly.reduce((n, c) => {
     const f = c.ynab_category_id ? fig.get(c.ynab_category_id) : undefined;
-    return n + (f ? Number(f.budgeted) : assignedById.get(c.id) ?? 0);
+    return n + (f ?? assignedById.get(c.id) ?? 0);
   }, 0);
 
   // Spending from the 1st of the month to the end of its last week.
@@ -131,39 +125,25 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
     if (counted && wk !== BEFORE) idsByWeek.set(wk, [...(idsByWeek.get(wk) ?? []), t.id]);
   }
 
-  // Run the weeks in order: spending in earlier weeks (dated this month)
-  // comes off what's left for the later ones.
-  // The weekly maximum is worked out unless you set your own: the money the
-  // weekly categories started the month with, shared evenly over its weeks.
-  // Spending less doesn't raise later weeks above it; the rest stays saved.
-  const startTotal = weekly.reduce((n, c) => n + Math.max(0, startOfMonth.get(c.id) ?? 0), 0);
-  const autoMax = Math.floor(startTotal / Math.max(1, days.length) / 10) * 10;
-  const max = settings.weekly_max ?? autoMax;
-  const spentBefore = new Map<string, number>(spentByWeek.get(BEFORE) ?? []);
-  const weeks: WeekResult[] = days.map((start, i) => {
+  // Every week gets the same fixed amount: your own weekly amount, or the
+  // month's weekly money ÷ its weeks.
+  const ownAmount = settings.weekly_max;
+  const allowance = ownAmount ?? weeklyStandingOrder(spendingMoney, days.length, null);
+  const weeks: WeekResult[] = days.map((start) => {
     const thisWeek = spentByWeek.get(start) ?? new Map<string, number>();
-    const result = planWeek(
+    return planWeek(
       { start, end: addDays(start, 6) },
-      days.length - i,
-      weekly.map((c) => ({
-        id: c.id,
-        startOfMonth: startOfMonth.get(c.id) ?? 0,
-        spentBefore: spentBefore.get(c.id) ?? 0,
-        spentThisWeek: thisWeek.get(c.id) ?? 0,
-      })),
-      max,
+      allowance,
+      weekly.map((c) => ({ id: c.id, spent: thisWeek.get(c.id) ?? 0 })),
       thisWeek.get("uncategorised") ?? 0,
     );
-    for (const [cat, amount] of thisWeek) spentBefore.set(cat, (spentBefore.get(cat) ?? 0) + amount);
-    return result;
   });
 
   return {
     period,
     spendingMoney,
-    standingOrder: weeklyStandingOrder(spendingMoney, days.length, settings.weekly_max),
-    maxIsAuto: settings.weekly_max == null,
-    monthMoney: startTotal,
+    standingOrder: allowance,
+    allowanceIsOwn: ownAmount != null,
     standingOrderDays: days,
     weeks,
     spentByWeek,

@@ -65,49 +65,22 @@ describe("standing-order days per month", () => {
 
 const wk = { start: "2026-12-04", end: "2026-12-10" };
 
-describe("a week from the month's figures", () => {
-  it("shares what each category has left for the month over the weeks left", () => {
-    const w = planWeek(wk, 4, [
-      { id: "food", startOfMonth: 400_000, spentBefore: 0, spentThisWeek: 30_000 },
-      { id: "fun", startOfMonth: 100_000, spentBefore: 0, spentThisWeek: 0 },
-    ], null);
-    expect(w.categories.map((c) => [c.perWeek, c.left])).toEqual([[100_000, 70_000], [25_000, 25_000]]);
-    expect([w.allowance, w.spent, w.left, w.leftForMonth]).toEqual([125_000, 30_000, 95_000, 500_000]);
-  });
-  it("gives later weeks more after an underspend, and less after an overspend", () => {
-    // £400 for 4 weeks; £50 spent in week 1 → £350 over 3 weeks.
-    expect(planWeek(wk, 3, [{ id: "f", startOfMonth: 400_000, spentBefore: 50_000, spentThisWeek: 0 }], null).allowance).toBe(116_660);
-    // £250 spent in week 1 → £150 over 3 weeks.
-    expect(planWeek(wk, 3, [{ id: "f", startOfMonth: 400_000, spentBefore: 250_000, spentThisWeek: 0 }], null).allowance).toBe(50_000);
-    // Nothing left: nothing for the week, and spending shows as over.
-    const over = planWeek(wk, 2, [{ id: "f", startOfMonth: 100_000, spentBefore: 120_000, spentThisWeek: 5_000 }], null);
-    expect([over.allowance, over.left]).toEqual([0, -5_000]);
-  });
-  it("adds up to the month: four even weeks spend exactly what was there", () => {
-    let spent = 0;
-    for (let i = 0; i < 4; i++) {
-      const w = planWeek(wk, 4 - i, [{ id: "f", startOfMonth: 400_000, spentBefore: spent, spentThisWeek: 0 }], null);
-      spent += w.allowance;
-    }
-    expect(spent).toBe(400_000);
-  });
-  it("keeps to the weekly maximum, scaling each category down", () => {
-    const w = planWeek(wk, 4, [
-      { id: "food", startOfMonth: 600_000, spentBefore: 0, spentThisWeek: 0 },
-      { id: "fun", startOfMonth: 200_000, spentBefore: 0, spentThisWeek: 0 },
-    ], 100_000);
-    expect(w.uncapped).toBe(200_000);
-    expect(w.categories.map((c) => c.perWeek)).toEqual([75_000, 25_000]);
-    expect(w.allowance).toBe(100_000);
+describe("a week", () => {
+  it("is a fixed amount minus what's spent in the weekly categories this week", () => {
+    const w = planWeek(wk, 80_030, [{ id: "food", spent: 30_000 }, { id: "fun", spent: 19_150 }]);
+    expect([w.allowance, w.spent, w.left]).toEqual([80_030, 49_150, 30_880]);
   });
   it("counts uncategorised spending in the week's total", () => {
-    const w = planWeek(wk, 1, [{ id: "f", startOfMonth: 50_000, spentBefore: 0, spentThisWeek: 10_000 }], null, 4_000);
+    const w = planWeek(wk, 50_000, [{ id: "f", spent: 10_000 }], 4_000);
     expect([w.spent, w.left]).toEqual([14_000, 36_000]);
+  });
+  it("shows going over as a negative amount left", () => {
+    expect(planWeek(wk, 20_000, [{ id: "f", spent: 25_000 }]).left).toBe(-5_000);
   });
 });
 
 describe("weekly standing order", () => {
-  it("is this month's money ÷ its weeks, within the maximum", () => {
+  it("is this month's weekly money ÷ its weeks, within your own amount", () => {
     expect(weeklyStandingOrder(1_000_000, 4, null)).toBe(250_000);
     expect(weeklyStandingOrder(1_000_000, 5, null)).toBe(200_000);
     expect(weeklyStandingOrder(1_000_000, 4, 150_000)).toBe(150_000);
@@ -115,7 +88,7 @@ describe("weekly standing order", () => {
 });
 
 describe("pace", () => {
-  const week = planWeek(wk, 1, [{ id: "f", startOfMonth: 70_000, spentBefore: 0, spentThisWeek: 0 }], null);
+  const week = planWeek(wk, 70_000, [{ id: "f", spent: 0 }]);
   it("on the first day, a seventh of the allowance is expected", () => {
     const p = pace({ ...week, spent: 5_000, left: 65_000 }, "2026-12-04");
     expect(p.expectedByToday).toBe(10_000);

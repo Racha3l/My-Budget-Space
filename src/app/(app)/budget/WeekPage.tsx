@@ -43,21 +43,9 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
   // Every category, for changing a transaction's category from this list.
   const pickChoices = groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
 
-  // Each weekly category's share of this week, worked out from the month's figures.
-  const shares = new Map(week.categories.map((c) => [c.id, c]));
   const categories = all
     .filter((c) => c.home === "week")
-    .map((c) => {
-      const s = shares.get(c.id);
-      const spentThisWeek = data.byCategory.get(c.id) ?? 0;
-      return {
-        ...c,
-        spentThisWeek,
-        perWeek: s?.perWeek ?? 0,
-        leftThisWeek: s?.left ?? -spentThisWeek,
-        leftForMonth: (s?.leftForMonth ?? c.available) - spentThisWeek,
-      };
-    });
+    .map((c) => ({ ...c, spentThisWeek: data.byCategory.get(c.id) ?? 0 }));
   const uncategorisedSpent = data.byCategory.get("uncategorised") ?? 0;
   const allCategories = all;
 
@@ -67,12 +55,8 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
         start: week.start,
         label: `${formatShort(week.start)} – ${formatShort(week.end)}`,
         allowance: week.allowance,
-        uncapped: week.uncapped,
-        max: week.max,
         spent: week.spent,
         left: week.left,
-        leftForMonth: week.leftForMonth - week.spent,
-        weeksLeft: week.weeksLeft,
       }}
       isCurrentWeek={data.isCurrentWeek}
       pace={data.pace}
@@ -82,7 +66,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
       periodLabel={`${formatShort(periodWeeks.period.start)} – ${formatShort(periodWeeks.period.end)}`}
       standingOrderDays={periodWeeks.standingOrderDays.map(formatShort)}
       standingOrder={periodWeeks.standingOrder}
-      maxInfo={{ auto: periodWeeks.maxIsAuto, monthMoney: periodWeeks.monthMoney, weeks: periodWeeks.standingOrderDays.length }}
+      amountInfo={{ own: periodWeeks.allowanceIsOwn, assigned: periodWeeks.spendingMoney, weeks: periodWeeks.standingOrderDays.length }}
       categories={categories}
       allCategories={allCategories}
       uncategorisedSpent={uncategorisedSpent}

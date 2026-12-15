@@ -29,83 +29,31 @@ export function standingOrderDays(period: PayPeriod, startDay: number): IsoDate[
 
 const pennyDown = (m: number) => Math.floor(m / 10) * 10;
 
-/** One weekly category, from the month figures (positive = money spent). */
-export interface WeekCategoryInput {
-  id: string;
-  /** Money it had at the start of the month: carried over + assigned. */
-  startOfMonth: number;
-  /** Spent in the month before this week started (refunds count off). */
-  spentBefore: number;
-  spentThisWeek: number;
-}
-
-export interface WeekCategoryResult {
-  id: string;
-  /** Left for the month when this week started. */
-  leftForMonth: number;
-  /** This week's share: what's left ÷ weeks left (capped with the rest, if over your maximum). */
-  perWeek: number;
-  spent: number;
-  left: number;
-}
-
 export interface WeekResult extends Week {
-  /** What you can spend this week: the categories' shares, within your maximum. */
+  /** What you can spend this week: the same fixed amount every week. */
   allowance: number;
-  /** The shares before your weekly maximum was applied. */
-  uncapped: number;
-  /** Your weekly maximum, if you set one. */
-  max: number | null;
   spent: number;
   left: number;
-  /** Left for the month in your weekly categories when this week started. */
-  leftForMonth: number;
-  /** Weeks left in the month, including this one. */
-  weeksLeft: number;
-  categories: WeekCategoryResult[];
+  /** Spent this week in each weekly category. */
+  categories: { id: string; spent: number }[];
 }
 
 /**
- * A week of the month, worked out from the month figures so the two always
- * agree: each weekly category gets what it has left for the month, split
- * evenly over the weeks left. Spending less leaves more for later weeks;
- * overspending leaves less. With a weekly maximum, the shares are scaled
- * down to fit it and the rest waits in the categories.
+ * A week: a fixed allowance (your weekly amount) against what you've spent
+ * this week in your weekly categories (plus uncategorised spending from the
+ * Spending account). Nothing rolls over between weeks.
  */
 export function planWeek(
   week: Week,
-  weeksLeft: number,
-  categories: WeekCategoryInput[],
-  max: number | null,
+  allowance: number,
+  categories: { id: string; spent: number }[],
   extraSpent = 0,
 ): WeekResult {
-  const n = Math.max(1, weeksLeft);
-  const shares = categories.map((c) => {
-    const leftForMonth = c.startOfMonth - c.spentBefore;
-    return { c, leftForMonth, share: pennyDown(Math.max(0, leftForMonth) / n) };
-  });
-  const uncapped = shares.reduce((t, s) => t + s.share, 0);
-  const scale = max != null && uncapped > max ? max / uncapped : 1;
-  const results = shares.map(({ c, leftForMonth, share }) => {
-    const perWeek = scale < 1 ? pennyDown(share * scale) : share;
-    return { id: c.id, leftForMonth, perWeek, spent: c.spentThisWeek, left: perWeek - c.spentThisWeek };
-  });
-  const allowance = results.reduce((t, r) => t + r.perWeek, 0);
-  const spent = results.reduce((t, r) => t + r.spent, 0) + extraSpent;
-  return {
-    ...week,
-    allowance,
-    uncapped,
-    max,
-    spent,
-    left: allowance - spent,
-    leftForMonth: results.reduce((t, r) => t + r.leftForMonth, 0),
-    weeksLeft: n,
-    categories: results,
-  };
+  const spent = categories.reduce((t, c) => t + c.spent, 0) + extraSpent;
+  return { ...week, allowance, spent, left: allowance - spent, categories };
 }
 
-/** The standing order for a month: new money for weekly spending ÷ its weeks, within your maximum. */
+/** A month's weekly amount, worked out: what's assigned to weekly spending ÷ its weeks, within your own amount if set. */
 export function weeklyStandingOrder(assigned: number, weeks: number, max: number | null): number {
   const amount = pennyDown(Math.max(0, assigned) / Math.max(1, weeks));
   return max != null ? Math.min(max, amount) : amount;

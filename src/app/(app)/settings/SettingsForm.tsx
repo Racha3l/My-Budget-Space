@@ -71,8 +71,8 @@ export function SettingsForm(props: {
         <p className="muted small">
           Each week, your weekly spending categories get what they have left for the month,
           shared evenly over the weeks left. Choose those categories in Budget → Edit categories.
-          A week never gets more than the month&rsquo;s money ÷ its weeks (you can change that
-          maximum on the This week tab), so spending less saves the rest.
+          Every week gets the same amount: what&rsquo;s assigned to weekly spending this month ÷ its
+          weeks, or your own amount (set it on the This week tab).
         </p>
       </section>
 

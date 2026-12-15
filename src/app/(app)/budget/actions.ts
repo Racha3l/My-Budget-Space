@@ -350,7 +350,7 @@ export async function assignForTargets(period: string, onlyCategoryId?: string):
   return done(`Assigned ${formatMilliunits(total)} to targets.`);
 }
 
-/** Your own weekly maximum across your weekly categories (blank = work it out from the month). */
+/** Your own fixed weekly amount for weekly spending (blank = work it out from the month). */
 export async function setWeeklyMax(amountText: string): Promise<ActionResult> {
   await requireUser();
   let amount: number | null = null;
@@ -359,5 +359,5 @@ export async function setWeeklyMax(amountText: string): Promise<ActionResult> {
     if (amount === null || amount <= 0) return { ok: false, error: "Enter an amount, like 150 or 175.50." };
   }
   const { error } = await createAdminClient().from("settings").update({ weekly_max: amount }).eq("id", 1);
-  return error ? { ok: false, error: "Couldn't save that. Try again." } : done(amount === null ? "Maximum worked out for you" : "Maximum saved");
+  return error ? { ok: false, error: "Couldn't save that. Try again." } : done(amount === null ? "Worked out from the month" : "Weekly amount saved");
 }

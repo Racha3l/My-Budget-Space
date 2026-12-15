@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Money } from "@/components/Money";
-import { SyncStatus } from "@/components/SyncStatus";
-import { getAccounts, getSyncStatus } from "@/lib/data";
+import { getAccounts } from "@/lib/data";
 import { loadBudget } from "@/lib/budget/load";
 import { formatShort, daysBetween } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
@@ -12,9 +11,8 @@ import { compareKeys, shiftKey } from "@/lib/dates/pay-period";
 
 export default async function HomePage() {
   const { supabase } = await requireUser();
-  const [accounts, sync, unapproved, loaded] = await Promise.all([
+  const [accounts, unapproved, loaded] = await Promise.all([
     getAccounts(supabase),
-    getSyncStatus(supabase),
     supabase.from("transactions").select("id", { count: "exact", head: true }).eq("deleted", false).eq("approved", false),
     loadBudget(supabase),
   ]);
@@ -37,14 +35,13 @@ export default async function HomePage() {
       <header className="page-header">
         <h1>Home</h1>
       </header>
-      <SyncStatus lastSyncedAt={sync.lastSyncedAt} lastError={sync.lastError} />
 
       {week.ready && week.pace && (
         <>
           {week.pace.status === "over-allowance" && (
             <Link href="/budget?view=week" className="card alert-banner">
               <strong>Over this week&rsquo;s allowance by {formatMilliunits(-week.week.left)}</strong>
-              <span>It comes off the rest of the month&rsquo;s weeks. See this week →</span>
+              <span>See this week →</span>
             </Link>
           )}
           {week.pace.status === "over" && (
