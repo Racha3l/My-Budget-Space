@@ -432,3 +432,19 @@ a.pay-cat.cat-chip { margin: 0 16px 12px; padding: 4px 10px; }
 .cat-chip { white-space: nowrap; }
 .txn-li .txn { padding-bottom: 4px; }
 .txn-chip { display: block; padding: 0 16px 12px; }
+
+/* Plan tab */
+.tools-row.wrap { flex-wrap: wrap; }
+.plan-row { gap: 10px; }
+.plan-row .stack-tight { min-width: 0; flex: 1; overflow-wrap: break-word; }
+.plan-input { flex: 0 0 116px; }
+.plan-input input { width: 100%; text-align: right; padding: 10px 10px 10px 0; }
+.purchase + .purchase, .purchase + form, form + .purchase { margin-top: 10px; }
+.plan-banner { display: grid; gap: 8px; }
+.purchase p { margin: 0; }
+.purchase.stack { gap: 10px; }
+.view-toggle a { white-space: nowrap; padding: 8px 4px; font-size: 0.85rem; }
+.plan-banner .btn { white-space: nowrap; }
+.purchase .tools-row { margin-top: 0; }
+.plan-banner { grid-template-columns: minmax(0, 1fr); }
+.plan-banner .inline-form { flex-wrap: wrap; }

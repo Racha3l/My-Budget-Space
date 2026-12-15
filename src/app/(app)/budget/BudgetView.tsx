@@ -6,6 +6,7 @@ import { formatMilliunits } from "@/lib/money";
 import { formatDay, formatShort, ordinal } from "@/lib/dates/iso";
 import { groupsIn, type CategoryHome } from "@/lib/budget/homes";
 import { assignForTargets } from "./actions";
+import { applyPlan, dismissPlan } from "./plan-actions";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
 
@@ -89,6 +90,8 @@ export function BudgetView(props: {
   targetsUnderfunded: number;
   overspentLastPeriod: number;
   assignedInFuture: number;
+  /** A plan you made for this pay period that hasn't been assigned yet. */
+  pendingPlan?: { total: number; count: number } | null;
   /** Every visible category group. */
   groups: BudgetGroupView[];
   /** Every category (the same ones as in groups, flattened). */
@@ -121,7 +124,7 @@ export function BudgetView(props: {
           )}
           {period.isCurrent && <span className="muted small">This pay period</span>}
         </div>
-        <Link href={`/budget?p=${period.nextKey}`} className="icon-btn" aria-label="Next pay period">›</Link>
+        <Link href={`/budget?p=${period.nextKey}`} className="icon-btn" aria-label={period.isCurrent ? "Plan next pay period" : "Next pay period"}>›</Link>
       </header>
 
       <section className={rtaClass} aria-live="polite">
@@ -148,6 +151,8 @@ export function BudgetView(props: {
           </span>
         )}
       </section>
+
+      {props.pendingPlan && <PlanBanner periodKey={period.key} plan={props.pendingPlan} readyToAssign={readyToAssign} />}
 
       {overspent.length > 0 && (
         <button className="card alert-banner" onClick={() => setOpenId(overspent[0].id)}>
@@ -288,4 +293,31 @@ function DueLine({ due }: { due: NonNullable<CategoryView["due"]> }) {
   if (due.paidOn) return <span className="small block ok-note">{on} · paid {formatShort(due.paidOn)}</span>;
   if (due.late) return <span className="small block warn-text">Due {formatDay(due.expected)} · not paid yet</span>;
   return <span className="small block muted">{on} · next {formatDay(due.expected)}</span>;
+}
+
+/** Payday: assign the plan you made for this pay period in one tap. */
+function PlanBanner({ periodKey, plan, readyToAssign }: { periodKey: string; plan: { total: number; count: number }; readyToAssign: number }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const go = (fn: () => ReturnType<typeof applyPlan>) => start(async () => {
+    const r = await fn();
+    if (!r.ok) setError(r.error);
+  });
+  return (
+    <section className="card pad plan-banner" aria-live="polite">
+      <strong>You planned {formatMilliunits(plan.total)} for this pay period</strong>
+      <span className="small muted">
+        Across {plan.count} {plan.count === 1 ? "category" : "categories"}. Assigning sets each one to its planned amount.
+        {plan.total > readyToAssign && readyToAssign >= 0 && ` That's ${formatMilliunits(plan.total - readyToAssign)} more than Ready to Assign has now (has your pay come in?).`}
+      </span>
+      <div className="inline-form">
+        <button type="button" className="btn btn-primary btn-small" disabled={pending} onClick={() => go(() => applyPlan(periodKey))}>
+          {pending ? "Assigning…" : "Assign as planned"}
+        </button>
+        <Link href={`/budget?view=plan&p=${periodKey}`} className="btn btn-small btn-ghost">See plan</Link>
+        <button type="button" className="btn btn-small btn-ghost" disabled={pending} onClick={() => go(() => dismissPlan(periodKey))}>Not now</button>
+      </div>
+      {error && <p className="error-text small" role="alert">{error}</p>}
+    </section>
+  );
 }

@@ -7,6 +7,7 @@ import { BudgetView } from "./BudgetView";
 import { ImportButton } from "./ImportButton";
 import { WeekPage } from "./WeekPage";
 import { BillsPage } from "./BillsPage";
+import { PlanPage } from "./PlanPage";
 import { standingOrderDays, weeklyAllowance } from "@/lib/weeks/weeks";
 
 export const metadata = { title: "Budget" };
@@ -20,7 +21,19 @@ export default async function BudgetPage({
   const { supabase } = await requireUser();
   if (view === "week") return <WeekPage db={supabase} start={w} />;
   if (view === "bills") return <BillsPage db={supabase} periodKey={p} />;
+  if (view === "plan") return <PlanPage db={supabase} periodKey={p} />;
   const { ctx, period, budget, uncategorised, targets, groups, all } = await loadBudgetViews(supabase, p);
+  // Pay periods that haven't started are planned on the Plan tab.
+  if (compareKeys(period.key, ctx.current.key) > 0) return <PlanPage db={supabase} periodKey={period.key} />;
+
+  // Payday: offer to assign this pay period's plan, if you made one.
+  const [{ data: plan }, { data: planRows }] = await Promise.all([
+    supabase.from("pay_plans").select("applied_at").eq("period_key", period.key).maybeSingle(),
+    supabase.from("plan_amounts").select("amount").eq("period_key", period.key),
+  ]);
+  const planTotal = (planRows ?? []).reduce((n, r) => n + Number(r.amount), 0);
+  const pendingPlan = period.key === ctx.current.key && planTotal > 0 && !plan?.applied_at
+    ? { total: planTotal, count: (planRows ?? []).length } : null;
 
   if (ctx.categories.length === 0) {
     return (
@@ -54,6 +67,7 @@ export default async function BudgetPage({
         currentKey: ctx.current.key,
       }}
       readyToAssign={budget.readyToAssign}
+      pendingPlan={pendingPlan}
       targetsUnderfunded={[...targets.values()].reduce((n, t) => n + t.underfunded, 0)}
       overspentLastPeriod={budget.overspentLastPeriod}
       assignedInFuture={budget.assignedInFuture}
