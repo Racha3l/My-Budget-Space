@@ -98,7 +98,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
           </p>
           {billGroups.length > 0 ? (
             <>
-              <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills />
+              <CategorySection groups={billGroups} all={views.all} periodKey={data.key} readyToAssign={views.budget.readyToAssign} removeFromBills showActivity={views.ctx.settings.show_activity} />
             </>
           ) : <p className="muted small">No categories in Bills yet.</p>}
           <div className="tools-row"><AddCategoriesButton home="bills" choices={views.choices} /></div>

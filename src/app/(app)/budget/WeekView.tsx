@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
 import type { Pace } from "@/lib/weeks/weeks";
-import type { CategoryView } from "./BudgetView";
+import { ActivityToggle, CategoryGroupList, type BudgetGroupView, type CategoryView } from "./BudgetView";
 import { CategorySheet } from "./CategorySheet";
 import { AddCategoriesButton, type CategoryChoice } from "./AddCategoriesButton";
 import { setCardLimit, setWeeklyMax } from "./actions";
@@ -26,6 +26,8 @@ export function WeekView(props: {
   standingOrder: number;
   amountInfo: { own: boolean; assigned: number; weeks: number };
   categories: WeekCategory[];
+  groups: BudgetGroupView[];
+  showActivity: boolean;
   allCategories: CategoryView[];
   uncategorisedSpent: number;
   readyToAssign: number;
@@ -36,6 +38,8 @@ export function WeekView(props: {
 }) {
   const { week, pace } = props;
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showActivity, setShowActivity] = useState(props.showActivity);
+  const spentThisWeek = new Map(props.categories.map((c) => [c.id, c.spentThisWeek]));
   const open = props.allCategories.find((c) => c.id === openId) ?? null;
   const spentPct = week.allowance > 0 ? Math.min(100, (week.spent / week.allowance) * 100) : week.spent > 0 ? 100 : 0;
   const expectedPct = pace && week.allowance > 0 ? Math.min(100, (pace.expectedByToday / week.allowance) * 100) : null;
@@ -84,49 +88,27 @@ export function WeekView(props: {
       </section>
 
 
-      <h2 className="section-title">Spending by category</h2>
-      <ul className="card list">
-        <li className="cat-cols" aria-hidden="true">
-          <span />
-          <span className="cat-assigned">This week</span>
-          <span className="cat-available">Left in month</span>
-        </li>
-        {props.categories.map((c) => (
-          <li key={c.id}>
-            <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
-              <span className="cat-name">{c.name}</span>
-              <span className="cat-assigned">
-                <span className="sr-only">Spent this week </span>
-                {formatMilliunits(c.spentThisWeek)}
-              </span>
-              <span className="cat-available">
-                <span className="sr-only">Left in the month </span>
-                <span className={c.available < 0 ? "pill neg" : c.available > 0 ? "pill pos" : "pill zero"}>{formatMilliunits(c.available)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-        {props.categories.length > 0 && (
-          <li className="cat-cols cat-total">
-            <span>Total</span>
-            <span className="cat-assigned">{formatMilliunits(props.categories.reduce((n, c) => n + c.spentThisWeek, 0))}</span>
-            <span className="cat-available">{formatMilliunits(props.categories.reduce((n, c) => n + c.available, 0))}</span>
-          </li>
-        )}
-        {props.uncategorisedSpent !== 0 && (
+      <ActivityToggle show={showActivity} onChange={setShowActivity} />
+      <CategoryGroupList
+        groups={props.groups}
+        onOpen={setOpenId}
+        showActivity={showActivity}
+        subline={(c) => <span className="small block muted">Spent {formatMilliunits(spentThisWeek.get(c.id) ?? 0)} this week</span>}
+      />
+      {props.uncategorisedSpent !== 0 && (
+        <ul className="card list top-gap">
           <li>
             <Link href="/accounts/all?filter=uncategorised" className="row-link">
-              <span className="warn-text">Uncategorised</span>
+              <span className="warn-text">Uncategorised spending this week</span>
               <span>{formatMilliunits(props.uncategorisedSpent)}</span>
             </Link>
           </li>
-        )}
-      </ul>
+        </ul>
+      )}
       <p className="muted small scope-note top-gap">
-        &ldquo;This week&rdquo; is what you&rsquo;ve spent from each category this week; together
-        it comes off your weekly amount at the top. &ldquo;Left in month&rdquo; is what the category
-        has available this month, as on the Month tab and in YNAB. Tap a category to assign or move
-        money for {props.periodLabel}.
+        Assigned, Activity and Available are this month&rsquo;s figures, as in YNAB. Under each
+        category is what you&rsquo;ve spent from it this week; together that comes off your weekly
+        amount at the top. Tap a category to assign or move money for {props.periodLabel}.
       </p>
 
       <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>

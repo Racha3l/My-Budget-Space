@@ -361,3 +361,10 @@ export async function setWeeklyMax(amountText: string): Promise<ActionResult> {
   const { error } = await createAdminClient().from("settings").update({ weekly_max: amount }).eq("id", 1);
   return error ? { ok: false, error: "Couldn't save that. Try again." } : done(amount === null ? "Worked out from the month" : "Weekly amount saved");
 }
+
+/** Shows or hides the Activity column on the budget screens. */
+export async function setShowActivity(show: boolean): Promise<ActionResult> {
+  await requireUser();
+  const { error } = await createAdminClient().from("settings").update({ show_activity: show === true }).eq("id", 1);
+  return error ? { ok: false, error: "Couldn't save that. Try again." } : done();
+}

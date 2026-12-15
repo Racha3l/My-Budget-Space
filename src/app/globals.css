@@ -448,3 +448,28 @@ a.pay-cat.cat-chip { margin: 0 16px 12px; padding: 4px 10px; }
 .purchase .tools-row { margin-top: 0; }
 .plan-banner { grid-template-columns: minmax(0, 1fr); }
 .plan-banner .inline-form { flex-wrap: wrap; }
+
+/* Activity column (YNAB's Assigned / Activity / Available), can be hidden */
+.with-activity .cat-row, .with-activity .cat-cols { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.cat-activity { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.with-activity .cat-assigned { min-width: 64px; }
+.with-activity .cat-available { min-width: 76px; }
+.with-activity .cat-row, .with-activity .cat-cols { gap: 8px; }
+/* On phones, the name gets its own line and the three amounts sit under it. */
+@media (max-width: 480px) {
+  .with-activity .cat-row { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name name name name" ". asg act avl"; row-gap: 6px; }
+  .with-activity .cat-row .cat-name { grid-area: name; }
+  .with-activity .cat-row .cat-assigned { grid-area: asg; }
+  .with-activity .cat-row .cat-activity { grid-area: act; }
+  .with-activity .cat-row .cat-available { grid-area: avl; }
+  .with-activity .cat-assigned, .with-activity .cat-activity { min-width: 72px; }
+  .with-activity .cat-available { min-width: 84px; }
+  .with-activity .cat-cols { font-size: 0.66rem; }
+  .with-activity .cat-assigned, .with-activity .cat-activity, .with-activity .cat-available { white-space: nowrap; font-size: 0.88rem; }
+}
+@media (max-width: 360px) {
+  .with-activity .cat-row, .with-activity .cat-cols { column-gap: 4px; }
+  .with-activity .cat-assigned, .with-activity .cat-activity { min-width: 68px; font-size: 0.8rem; }
+  .with-activity .cat-available { min-width: 78px; font-size: 0.8rem; }
+}
+.activity-toggle { display: flex; justify-content: flex-end; margin: 8px 0 -8px; }

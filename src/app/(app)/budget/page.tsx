@@ -67,6 +67,7 @@ export default async function BudgetPage({
         currentKey: ctx.current.key,
       }}
       readyToAssign={budget.readyToAssign}
+      showActivity={ctx.settings.show_activity}
       pendingPlan={pendingPlan}
       targetsUnderfunded={[...targets.values()].reduce((n, t) => n + t.underfunded, 0)}
       overspentLastPeriod={budget.overspentLastPeriod}

@@ -56,6 +56,7 @@ emails, GitHub, or anywhere public.**
    | 13 | `20261215000001_plans_purchases.sql` |
    | 14 | `20261216000001_ynab_months.sql` |
    | 15 | `20261216000002_weekly_max.sql` |
+   | 16 | `20261216000003_show_activity.sql` |
 
    If a file says something *already exists*, you've run it before: skip it
    and carry on with the next one.

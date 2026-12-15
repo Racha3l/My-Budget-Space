@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { formatMilliunits } from "@/lib/money";
 import { formatDay, formatShort, ordinal } from "@/lib/dates/iso";
 import { groupsIn, type CategoryHome } from "@/lib/budget/homes";
-import { assignForTargets } from "./actions";
+import { assignForTargets, setShowActivity } from "./actions";
 import { applyPlan, dismissPlan } from "./plan-actions";
 import { CategorySheet } from "./CategorySheet";
 import { ViewToggle } from "./ViewToggle";
@@ -98,9 +98,11 @@ export function BudgetView(props: {
   all: CategoryView[];
   uncategorised: { count: number; amount: number };
   weekly: { spendingMoney: number; allowance: number; standingOrderDays: string[] } | null;
+  showActivity: boolean;
 }) {
   const { period, readyToAssign, groups, uncategorised } = props;
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showActivity, setShowActivityLocal] = useState(props.showActivity);
   const all = props.all;
   const blocks = SECTIONS.map((sec) => ({ ...sec, groups: groupsIn(groups, sec.home) })).filter((b) => b.groups.length > 0);
   const overspent = all.filter((c) => c.available < 0);
@@ -182,6 +184,7 @@ export function BudgetView(props: {
         </Link>
       )}
 
+      <ActivityToggle show={showActivity} onChange={setShowActivityLocal} />
       {blocks.map((b) => {
         const cats = b.groups.flatMap((g) => g.categories);
         return (
@@ -196,7 +199,7 @@ export function BudgetView(props: {
                 </span>
               </div>
             )}
-            <CategoryGroupList groups={b.groups} onOpen={setOpenId} />
+            <CategoryGroupList groups={b.groups} onOpen={setOpenId} showActivity={showActivity} />
           </div>
         );
       })}
@@ -230,25 +233,55 @@ export function CategoryNote({ c }: { c: CategoryView }) {
   return <span className={`small block ${cls}`}>{note.text}</span>;
 }
 
-/** Category groups with Assigned and Available columns. Tapping a row calls onOpen. */
-export function CategoryGroupList({ groups, onOpen, rowExtra }: {
+/** Hide or show the Activity column (saved for next time). */
+export function ActivityToggle({ show, onChange }: { show: boolean; onChange: (show: boolean) => void }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="activity-toggle">
+      <button
+        type="button"
+        className="btn btn-ghost btn-small"
+        disabled={pending}
+        aria-pressed={show}
+        onClick={() => {
+          onChange(!show);
+          start(async () => { await setShowActivity(!show); });
+        }}
+      >
+        {show ? "Hide activity" : "Show activity"}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Category groups with YNAB's columns: Assigned, Activity (can be hidden)
+ * and Available. Tapping a row calls onOpen.
+ */
+export function CategoryGroupList({ groups, onOpen, rowExtra, showActivity: show, subline }: {
   groups: BudgetGroupView[];
   onOpen: (id: string) => void;
   /** Something extra at the end of each row, e.g. a Remove button. */
   rowExtra?: (c: CategoryView) => React.ReactNode;
+  showActivity: boolean;
+  /** An extra line under a category's name, e.g. this week's spending. */
+  subline?: (c: CategoryView) => React.ReactNode;
 }) {
+  const cols = show ? " with-activity" : "";
   return (
     <>
       {groups.map((g) => {
         const total = g.categories.reduce((n, c) => n + c.available, 0);
         const assignedTotal = g.categories.reduce((n, c) => n + c.assigned, 0);
+        const activityTotal = g.categories.reduce((n, c) => n + c.activity, 0);
         return (
           <section key={g.id}>
             <h2 className="section-title">{g.name}</h2>
-            <ul className={`card list${rowExtra ? " with-extra" : ""}`}>
+            <ul className={`card list${rowExtra ? " with-extra" : ""}${cols}`}>
               <li className="cat-cols" aria-hidden="true">
                 <span />
                 <span className="cat-assigned">Assigned</span>
+                {show && <span className="cat-activity">Activity</span>}
                 <span className="cat-available">Available</span>
               </li>
               {g.categories.map((c) => (
@@ -257,12 +290,19 @@ export function CategoryGroupList({ groups, onOpen, rowExtra }: {
                     <span className="cat-name">
                       {c.name}
                       {c.due && <DueLine due={c.due} />}
+                      {subline?.(c)}
                       <CategoryNote c={c} />
                     </span>
                     <span className="cat-assigned">
                       <span className="sr-only">Assigned </span>
                       {formatMilliunits(c.assigned)}
                     </span>
+                    {show && (
+                      <span className="cat-activity">
+                        <span className="sr-only">Activity </span>
+                        {formatMilliunits(c.activity)}
+                      </span>
+                    )}
                     <span className="cat-available">
                       <span className="sr-only">Available </span>
                       <span className={availableClass(c.available, c)}>{formatMilliunits(c.available)}</span>
@@ -274,6 +314,7 @@ export function CategoryGroupList({ groups, onOpen, rowExtra }: {
               <li className="cat-cols cat-total">
                 <span>Total</span>
                 <span className="cat-assigned">{formatMilliunits(assignedTotal)}</span>
+                {show && <span className="cat-activity">{formatMilliunits(activityTotal)}</span>}
                 <span className="cat-available">{formatMilliunits(total)}</span>
               </li>
             </ul>
