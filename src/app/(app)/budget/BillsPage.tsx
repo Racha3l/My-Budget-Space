@@ -7,7 +7,7 @@ import { paymentDatesByCategory } from "@/lib/bills/category-payments";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
 import { SkipBillButton } from "./SkipBillButton";
-import { AddBillButton, BillEditButton, ShowAgainButton } from "./BillEditor";
+import { AddBillButton, BillEditButton } from "./BillEditor";
 import { CategorySection } from "./CategorySection";
 import { AddCategoriesButton } from "./AddCategoriesButton";
 import { PaymentCategoryButton, type PickCategory } from "./PaymentCategoryButton";
@@ -228,35 +228,6 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
               ))}
             </ul>
           )}
-        </>
-      )}
-
-      {(data.notBills.length > 0 || data.hidden.length > 0) && (
-        <>
-          <h2 className="section-title">Not bills</h2>
-          <ul className="card list">
-            {data.notBills.map((b) => (
-              <li key={b.id} className="pay-main">
-                <Link href={`/transactions/${b.id}`} className="row-link">
-                  <span className="stack-tight">
-                    <span>{b.label}</span>
-                    <span className="muted small">{formatShort(b.date)} · not counted in the totals above</span>
-                  </span>
-                  <span className="money muted">{formatMilliunits(b.amount)}</span>
-                </Link>
-                <PaymentCategory b={b} rules={rules} choices={pickChoices} />
-              </li>
-            ))}
-            {data.hidden.map((h) => (
-              <li key={h.key} className="row-link">
-                <span className="stack-tight">
-                  <span>{h.label}</span>
-                  <span className="muted small">Marked &ldquo;not a bill&rdquo;</span>
-                </span>
-                <ShowAgainButton billKey={h.key} label={h.label} />
-              </li>
-            ))}
-          </ul>
         </>
       )}
 

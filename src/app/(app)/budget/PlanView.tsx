@@ -5,11 +5,15 @@ import { useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput, parsePoundsInput } from "@/lib/money";
 import { clearPlan, fillPlan, setExpectedIncome, setPlanAmount } from "./plan-actions";
 import type { ActionResult } from "./actions";
+import { ActivityToggle } from "./BudgetView";
 
 export interface PlanRow {
   id: string;
   name: string;
   planned: number;
+  /** Carried into that month, and that month's activity (as in YNAB). */
+  carried: number;
+  activity: number;
   /** What the category's target will need that month, if it has one. */
   targetNeeded: number | null;
   /** Assigned this month, for comparison. */
@@ -22,8 +26,10 @@ export function PlanView(props: {
   expectedIncome: number | null;
   usualIncome: number;
   sections: PlanSection[];
+  showActivity: boolean;
 }) {
   const { period } = props;
+  const [showActivity, setShowActivity] = useState(props.showActivity);
   const [amounts, setAmounts] = useState(() =>
     new Map(props.sections.flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => [r.id, r.planned] as const)))));
   const [income, setIncome] = useState(props.expectedIncome);
@@ -115,16 +121,29 @@ export function PlanView(props: {
         everything as planned in one tap.
       </p>
 
+      <ActivityToggle show={showActivity} onChange={setShowActivity} />
       {props.sections.map((s) => (
         <section key={s.title}>
           <h2 className="part-title">{s.title}</h2>
           {s.groups.map((g) => (
             <div key={g.name}>
               <h3 className="section-title">{g.name}</h3>
-              <ul className="card list">
+              <ul className={`card list plan-list${showActivity ? " with-activity" : ""}`}>
+                <li className="plan-cols" aria-hidden="true">
+                  <span />
+                  <span className="plan-input-col">Planned</span>
+                  {showActivity && <span className="cat-activity">Activity</span>}
+                  <span className="cat-available">Available</span>
+                </li>
                 {g.rows.map((r) => (
-                  <PlanRowItem key={`${r.id}:${amounts.get(r.id) ?? 0}`} row={r} value={amounts.get(r.id) ?? 0} onSave={saveRow} />
+                  <PlanRowItem key={`${r.id}:${amounts.get(r.id) ?? 0}`} row={r} value={amounts.get(r.id) ?? 0} onSave={saveRow} showActivity={showActivity} />
                 ))}
+                <li className="plan-cols cat-total">
+                  <span>Total</span>
+                  <span className="plan-input-col">{formatMilliunits(g.rows.reduce((n, r) => n + (amounts.get(r.id) ?? 0), 0))}</span>
+                  {showActivity && <span className="cat-activity">{formatMilliunits(g.rows.reduce((n, r) => n + r.activity, 0))}</span>}
+                  <span className="cat-available">{formatMilliunits(g.rows.reduce((n, r) => n + r.carried + (amounts.get(r.id) ?? 0) + r.activity, 0))}</span>
+                </li>
               </ul>
             </div>
           ))}
@@ -134,22 +153,34 @@ export function PlanView(props: {
   );
 }
 
-function PlanRowItem({ row, value, onSave }: { row: PlanRow; value: number; onSave: (id: string, text: string) => void }) {
+function PlanRowItem({ row, value, onSave, showActivity }: {
+  row: PlanRow; value: number; onSave: (id: string, text: string) => void; showActivity: boolean;
+}) {
   const [text, setText] = useState(value ? milliunitsToInput(value) : "");
   const hint = row.targetNeeded !== null
     ? `Target needs ${formatMilliunits(row.targetNeeded)}`
     : row.assignedNow ? `${formatMilliunits(row.assignedNow)} this month` : null;
+  // What the category would have: carried in + planned + that month's activity.
+  const typed = parsePoundsInput(text);
+  const available = row.carried + (typed ?? value) + row.activity;
   return (
-    <li className="row-link plan-row">
-      <span className="stack-tight">
-        <span>{row.name}</span>
-        {hint && <span className="muted small">{hint}</span>}
+    <li className="plan-row">
+      <span className="cat-name">
+        {row.name}
+        {hint && <span className="muted small block">{hint}</span>}
       </span>
       <span className="currency-input plan-input">
         <span aria-hidden>£</span>
         <input inputMode="decimal" placeholder="0.00" value={text} onChange={(e) => setText(e.target.value)}
           onBlur={() => onSave(row.id, text)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           onFocus={(e) => e.target.select()} aria-label={`Planned for ${row.name}`} />
+      </span>
+      {showActivity && (
+        <span className="cat-activity"><span className="sr-only">Activity </span>{formatMilliunits(row.activity)}</span>
+      )}
+      <span className="cat-available">
+        <span className="sr-only">Available </span>
+        <span className={available < 0 ? "pill neg" : available > 0 ? "pill pos" : "pill zero"}>{formatMilliunits(available)}</span>
       </span>
     </li>
   );

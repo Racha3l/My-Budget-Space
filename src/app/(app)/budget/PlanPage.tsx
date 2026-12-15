@@ -44,6 +44,8 @@ export async function PlanPage({ db, periodKey }: { db: SupabaseClient; periodKe
         id: c.id,
         name: c.name,
         planned: planned.get(c.id) ?? 0,
+        carried: c.carried,
+        activity: c.activity,
         targetNeeded: c.target?.needed ?? null,
         assignedNow: assignedNow.get(c.id) ?? 0,
       })),
@@ -74,6 +76,7 @@ export async function PlanPage({ db, periodKey }: { db: SupabaseClient; periodKe
     <>
       <ViewToggle view="plan" />
       <PlanView
+        showActivity={now.ctx.settings.show_activity}
         period={{
           key,
           label: `${formatShort(period.start)} – ${formatShort(period.end)}`,
