@@ -349,3 +349,15 @@ export async function assignForTargets(period: string, onlyCategoryId?: string):
   if (total === 0) return { ok: false, error: "Nothing to assign: targets are met, or there's no money in Ready to Assign." };
   return done(`Assigned ${formatMilliunits(total)} to targets.`);
 }
+
+/** The most you can spend in a week across your weekly categories (blank removes it). */
+export async function setWeeklyMax(amountText: string): Promise<ActionResult> {
+  await requireUser();
+  let amount: number | null = null;
+  if (amountText.trim()) {
+    amount = parsePoundsInput(amountText);
+    if (amount === null || amount <= 0) return { ok: false, error: "Enter an amount, like 150 or 175.50." };
+  }
+  const { error } = await createAdminClient().from("settings").update({ weekly_max: amount }).eq("id", 1);
+  return error ? { ok: false, error: "Couldn't save that. Try again." } : done(amount === null ? "Maximum removed" : "Maximum saved");
+}

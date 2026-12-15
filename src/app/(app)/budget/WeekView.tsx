@@ -3,19 +3,26 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatMilliunits, milliunitsToInput } from "@/lib/money";
-import { weeklyAllowance, type Pace } from "@/lib/weeks/weeks";
+import type { Pace } from "@/lib/weeks/weeks";
 import type { CategoryView } from "./BudgetView";
 import { CategorySheet } from "./CategorySheet";
 import { AddCategoriesButton, type CategoryChoice } from "./AddCategoriesButton";
-import { setCardLimit } from "./actions";
+import { setCardLimit, setWeeklyMax } from "./actions";
 import { ViewToggle } from "./ViewToggle";
 
 interface WeekCategory extends CategoryView {
   spentThisWeek: number;
+  /** This week's share of what the category has left for the month. */
+  perWeek: number;
+  leftThisWeek: number;
+  leftForMonth: number;
 }
 
 export function WeekView(props: {
-  week: { start: string; label: string; base: number; carried: number; allowance: number; spent: number; left: number };
+  week: {
+    start: string; label: string; allowance: number; uncapped: number; max: number | null;
+    spent: number; left: number; leftForMonth: number; weeksLeft: number;
+  };
   isCurrentWeek: boolean;
   pace: Pace | null;
   prevStart: string | null;
@@ -23,7 +30,7 @@ export function WeekView(props: {
   periodKey: string;
   periodLabel: string;
   standingOrderDays: string[];
-  periodAllowance: number;
+  standingOrder: number;
   categories: WeekCategory[];
   allCategories: CategoryView[];
   uncategorisedSpent: number;
@@ -74,22 +81,22 @@ export function WeekView(props: {
         </div>
         {paceText && <p className={`pace-text ${pace!.status}`}>{paceText}</p>}
         <dl className="stats">
-          <div><dt>Weekly allowance</dt><dd>{formatMilliunits(week.base)}</dd></div>
-          <div><dt>{week.carried >= 0 ? "Rolled over" : "Overspent last week"}</dt><dd>{formatMilliunits(week.carried)}</dd></div>
+          <div><dt>This week</dt><dd>{formatMilliunits(week.allowance)}</dd></div>
           <div><dt>Spent so far</dt><dd>{formatMilliunits(week.spent)}</dd></div>
-          <div><dt>Left</dt><dd>{formatMilliunits(week.left)}</dd></div>
           {pace && <div><dt>Days left</dt><dd>{pace.daysLeft} {pace.daysLeft === 1 ? "day" : "days"}</dd></div>}
           {pace && <div><dt>Per day</dt><dd>{formatMilliunits(pace.perDay)}</dd></div>}
+          <div><dt>Left for the month</dt><dd>{formatMilliunits(week.leftForMonth)}</dd></div>
+          <div><dt>Weeks left</dt><dd>{week.weeksLeft} {week.weeksLeft === 1 ? "week" : "weeks"}</dd></div>
         </dl>
+        <WeeklyMax max={week.max} uncapped={week.uncapped} />
       </section>
 
       {props.standingOrderDays.length === 5 && (
-        <div className="card warn-banner">
-          <strong>5 standing orders this month</strong> ({props.standingOrderDays.join(", ")}).
-          {props.periodAllowance > 0
-            ? <> Keep an extra {formatMilliunits(props.periodAllowance)} in your Bills account for the extra week.</>
-            : <> Your Bills account will need an extra week&rsquo;s money.</>}
-        </div>
+        <p className="card warn-banner">
+          <strong>5 weeks this month</strong> ({props.standingOrderDays.join(", ")}), so the month&rsquo;s
+          money is shared over 5 weeks.
+          {props.standingOrder > 0 && <> This month&rsquo;s standing order: {formatMilliunits(props.standingOrder)} a week.</>}
+        </p>
       )}
 
       <h2 className="section-title">Spending by category</h2>
@@ -99,41 +106,33 @@ export function WeekView(props: {
           <span className="cat-assigned">A week</span>
           <span className="cat-available">Left this week</span>
         </li>
-        {props.categories.map((c) => {
-          const perWeek = weeklyAllowance(c.assigned);
-          const left = perWeek - c.spentThisWeek;
-          return (
-            <li key={c.id}>
-              <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
-                <span className="cat-name">
-                  {c.name}
-                  <span className="muted small block">
-                    Spent {formatMilliunits(c.spentThisWeek)} this week · {formatMilliunits(c.available)} left for the month
-                  </span>
+        {props.categories.map((c) => (
+          <li key={c.id}>
+            <button className="row-link cat-row" onClick={() => setOpenId(c.id)}>
+              <span className="cat-name">
+                {c.name}
+                <span className="muted small block">
+                  Spent {formatMilliunits(c.spentThisWeek)} this week · {formatMilliunits(c.leftForMonth)} left for the month
                 </span>
-                <span className="cat-assigned">
-                  <span className="sr-only">A week </span>
-                  {formatMilliunits(perWeek)}
-                </span>
-                <span className="cat-available">
-                  <span className="sr-only">Left this week </span>
-                  <span className={left < 0 ? "pill neg" : left > 0 ? "pill pos" : "pill zero"}>{formatMilliunits(left)}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        {props.categories.length > 0 && (() => {
-          const perWeek = weeklyAllowance(props.categories.reduce((n, c) => n + c.assigned, 0));
-          const spent = props.categories.reduce((n, c) => n + c.spentThisWeek, 0);
-          return (
-            <li className="cat-cols cat-total">
-              <span>Total</span>
-              <span className="cat-assigned">{formatMilliunits(perWeek)}</span>
-              <span className="cat-available">{formatMilliunits(perWeek - spent)}</span>
-            </li>
-          );
-        })()}
+              </span>
+              <span className="cat-assigned">
+                <span className="sr-only">A week </span>
+                {formatMilliunits(c.perWeek)}
+              </span>
+              <span className="cat-available">
+                <span className="sr-only">Left this week </span>
+                <span className={c.leftThisWeek < 0 ? "pill neg" : c.leftThisWeek > 0 ? "pill pos" : "pill zero"}>{formatMilliunits(c.leftThisWeek)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+        {props.categories.length > 0 && (
+          <li className="cat-cols cat-total">
+            <span>Total</span>
+            <span className="cat-assigned">{formatMilliunits(props.categories.reduce((n, c) => n + c.perWeek, 0))}</span>
+            <span className="cat-available">{formatMilliunits(props.categories.reduce((n, c) => n + c.leftThisWeek, 0))}</span>
+          </li>
+        )}
         {props.uncategorisedSpent !== 0 && (
           <li>
             <Link href="/accounts/all?filter=uncategorised" className="row-link">
@@ -144,9 +143,10 @@ export function WeekView(props: {
         )}
       </ul>
       <p className="muted small scope-note top-gap">
-        &ldquo;A week&rdquo; is each category&rsquo;s pay-period amount × 12 ÷ 52. &ldquo;Left this week&rdquo; is
-        that minus what you&rsquo;ve spent from it this week (rollover from last week is in the total at the
-        top, not per category). Tap a category to assign or move money for the month {props.periodLabel}.
+        &ldquo;A week&rdquo; is what each category has left for the month (as on the Month tab), shared
+        evenly over the weeks left. Spend less and later weeks get more; spend more and they get less.
+        &ldquo;Left this week&rdquo; is that minus what you&rsquo;ve spent this week. Tap a category to
+        assign or move money for {props.periodLabel}.
       </p>
 
       <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>
@@ -173,6 +173,58 @@ export function WeekView(props: {
         />
       )}
     </>
+  );
+}
+
+/** The most you can spend in a week, across all your weekly categories. */
+function WeeklyMax({ max, uncapped }: { max: number | null; uncapped: number }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(max != null ? milliunitsToInput(max) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const save = (value: string) =>
+    start(async () => {
+      const r = await setWeeklyMax(value);
+      if (r.ok) { setEditing(false); setError(null); } else setError(r.error);
+    });
+  const capped = max != null && uncapped > max;
+
+  return (
+    <div className="stack weekly-max">
+      {!editing && (
+        <div className="split-row">
+          <span className="small muted">
+            {max == null
+              ? "No weekly maximum"
+              : capped
+                ? `Capped at your ${formatMilliunits(max)} weekly maximum. The other ${formatMilliunits(uncapped - max)} stays in your categories for later.`
+                : `Weekly maximum: ${formatMilliunits(max)}`}
+          </span>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>
+            {max == null ? "Set a maximum" : "Change"}
+          </button>
+        </div>
+      )}
+      {editing && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); save(text); }}>
+          <label className="field">
+            <span>Most I can spend in a week</span>
+            <span className="currency-input">
+              <span aria-hidden>£</span>
+              <input inputMode="decimal" placeholder="0.00" value={text} onChange={(e) => setText(e.target.value)} aria-label="Weekly maximum" autoFocus />
+            </span>
+          </label>
+          <div className="inline-form">
+            <button className="btn btn-primary btn-small" disabled={pending}>Save</button>
+            {max != null && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={pending} onClick={() => save("")}>Remove maximum</button>
+            )}
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => { setEditing(false); setError(null); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {error && <p className="error-text small" role="alert">{error}</p>}
+    </div>
   );
 }
 

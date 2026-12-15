@@ -11,16 +11,18 @@ export interface Settings {
   credit_card_account_id: string | null;
   rta_ynab_category_id: string | null;
   standing_order_weekday: number | null;
+  /** Most you can spend in a week, across your weekly categories (null = no maximum). */
+  weekly_max: number | null;
 }
 
 export async function getSettings(db: SupabaseClient): Promise<Settings> {
   const { data, error } = await db
     .from("settings")
-    .select("payday_day,budget_start_period,bills_account_id,spending_account_id,credit_card_account_id,rta_ynab_category_id,standing_order_weekday")
+    .select("payday_day,budget_start_period,bills_account_id,spending_account_id,credit_card_account_id,rta_ynab_category_id,standing_order_weekday,weekly_max")
     .eq("id", 1)
     .single();
   if (error) throw new Error(`Couldn't load settings: ${error.message}`);
-  return data as Settings;
+  return { ...(data as Settings), weekly_max: data.weekly_max == null ? null : Number(data.weekly_max) };
 }
 
 export async function getPayConfig(settings: Settings): Promise<PayConfig> {

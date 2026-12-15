@@ -8,7 +8,7 @@ import { ImportButton } from "./ImportButton";
 import { WeekPage } from "./WeekPage";
 import { BillsPage } from "./BillsPage";
 import { PlanPage } from "./PlanPage";
-import { standingOrderDays, weeklyAllowance } from "@/lib/weeks/weeks";
+import { standingOrderDays, weeklyStandingOrder } from "@/lib/weeks/weeks";
 
 export const metadata = { title: "Budget" };
 
@@ -43,7 +43,7 @@ export default async function BudgetPage({
           <h2>Set up your budget</h2>
           <p className="muted">
             Copy your category groups and categories from YNAB to get started. Your
-            YNAB assigned amounts aren&rsquo;t copied: you assign money here, per month.
+            assigned amounts come from YNAB, and anything you assign here changes YNAB too.
           </p>
           <ImportButton label="Copy categories from YNAB" />
           <Link href="/budget/categories" className="btn">Or create them yourself</Link>
@@ -78,7 +78,7 @@ export default async function BudgetPage({
         weeklyIds.length && weekday != null
           ? {
               spendingMoney,
-              allowance: weeklyAllowance(spendingMoney),
+              allowance: weeklyStandingOrder(spendingMoney, standingOrderDays(period, weekday).length, ctx.settings.weekly_max),
               standingOrderDays: standingOrderDays(period, weekday).map(formatShort),
             }
           : null

@@ -1,19 +1,20 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
-import { addDays, daysBetween, type IsoDate } from "@/lib/dates/iso";
-import { compareKeys, keysBetween, periodByKey, periodFor, type PayPeriod } from "@/lib/dates/pay-period";
+import { addDays, type IsoDate } from "@/lib/dates/iso";
+import { periodByKey, periodFor, type PayPeriod } from "@/lib/dates/pay-period";
 import { getStandingOrderIds, makeCategoryResolver } from "@/lib/budget/categories";
 import { getBudgetContext, type BudgetContext } from "@/lib/budget/load";
-import { pace, runWeeks, standingOrderDays, weekFor, weeklyAllowance, type Pace, type WeekResult } from "./weeks";
+import { pace, planWeek, standingOrderDays, weekFor, weeklyStandingOrder, type Pace, type WeekResult } from "./weeks";
 
 export type WeekSetupNeeded = { ready: false; missing: ("weekday" | "spending-account" | "weekly-categories")[] };
 
 export interface PeriodWeeks {
   period: PayPeriod;
-  /** Total assigned to weekly-spending categories this month. */
+  /** Assigned to weekly-spending categories this month. */
   spendingMoney: number;
-  allowance: number;
+  /** What the weekly standing order should be this month. */
+  standingOrder: number;
   standingOrderDays: IsoDate[];
   weeks: WeekResult[];
 }
@@ -25,66 +26,73 @@ export interface WeekData {
   isCurrentWeek: boolean;
   pace: Pace | null;
   periodWeeks: PeriodWeeks;
+  /** Spent this week, by category id (and "uncategorised"). */
   byCategory: Map<string, number>;
   transactionIds: string[];
   prevStart: IsoDate | null;
   nextStart: IsoDate;
 }
 
-interface Loaded {
-  ctx: BudgetContext;
-  results: WeekResult[];
-  byWeekCategory: Map<IsoDate, Map<string, number>>;
+function setupMissing(ctx: BudgetContext): WeekSetupNeeded | null {
+  const missing: WeekSetupNeeded["missing"] = [];
+  if (ctx.settings.standing_order_weekday == null) missing.push("weekday");
+  if (!ctx.settings.spending_account_id) missing.push("spending-account");
+  if (!ctx.categories.some((c) => c.weekly)) missing.push("weekly-categories");
+  return missing.length ? { ready: false, missing } : null;
+}
+
+interface MonthWeeks extends PeriodWeeks {
+  spentByWeek: Map<IsoDate, Map<string, number>>;
   idsByWeek: Map<IsoDate, string[]>;
-  baseByPeriod: Map<string, number>;
-  assignedByPeriod: Map<string, number>;
 }
 
 /**
- * Works out every week from the budget start up to `untilDate`: allowance
- * from that month's weekly-spending money, spending from the Spending
- * account and the credit card, and the rollover between weeks.
+ * Every week of a month, worked out from the month's figures (YNAB's, for
+ * linked categories) so the weekly view always agrees with the Month tab.
+ * Spending in weekly categories counts from any budget account; uncategorised
+ * spending from the Spending account counts too.
  */
-async function loadWeeks(db: SupabaseClient, untilDate: IsoDate): Promise<Loaded | WeekSetupNeeded> {
-  const ctx = await getBudgetContext(db);
-  const { settings, payConfig, categories } = ctx;
-  const weekly = new Set(categories.filter((c) => c.weekly).map((c) => c.id));
-
-  const missing: WeekSetupNeeded["missing"] = [];
-  if (settings.standing_order_weekday == null) missing.push("weekday");
-  if (!settings.spending_account_id) missing.push("spending-account");
-  if (weekly.size === 0) missing.push("weekly-categories");
-  if (missing.length) return { ready: false, missing };
+async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: string): Promise<MonthWeeks> {
+  const { settings, categories } = ctx;
   const startDay = settings.standing_order_weekday!;
+  const period = periodByKey(monthKey);
+  const days = standingOrderDays(period, startDay);
+  const weekly = categories.filter((c) => c.weekly);
+  const weeklyIds = new Set(weekly.map((c) => c.id));
+  const lastDay = addDays(days.at(-1) ?? period.end, 6);
 
-  const startDate = periodByKey(ctx.startKey, payConfig).start;
-  const firstWeek = weekFor(startDate, startDay).start;
-  const lastWeek = weekFor(untilDate, startDay).start;
+  // Money each weekly category had at the start of the month, and what was assigned.
+  const ynabIds = weekly.map((c) => c.ynab_category_id).filter(Boolean) as string[];
+  const [{ data: figures }, { data: assignments }, { data: onBudget }] = await Promise.all([
+    ynabIds.length
+      ? db.from("ynab_month_categories").select("ynab_category_id,budgeted,activity,balance").eq("month", monthKey).in("ynab_category_id", ynabIds)
+      : Promise.resolve({ data: [] as { ynab_category_id: string; budgeted: number; activity: number; balance: number }[] }),
+    db.from("assignments").select("category_id,amount").eq("period_key", monthKey).in("category_id", [...weeklyIds]),
+    db.from("accounts").select("id").eq("on_budget", true).eq("deleted", false),
+  ]);
+  const fig = new Map((figures ?? []).map((f) => [f.ynab_category_id as string, f]));
+  const assignedById = new Map((assignments ?? []).map((a) => [a.category_id as string, Number(a.amount)]));
+  const startOfMonth = new Map(weekly.map((c) => {
+    const f = c.ynab_category_id ? fig.get(c.ynab_category_id) : undefined;
+    return [c.id, f ? Number(f.balance) - Number(f.activity) : assignedById.get(c.id) ?? 0];
+  }));
+  const spendingMoney = weekly.reduce((n, c) => {
+    const f = c.ynab_category_id ? fig.get(c.ynab_category_id) : undefined;
+    return n + (f ? Number(f.budgeted) : assignedById.get(c.id) ?? 0);
+  }, 0);
 
-  // Weekly-spending money assigned per month.
-  const lastKey = periodFor(lastWeek, payConfig).key;
-  const keys = keysBetween(ctx.startKey, compareKeys(lastKey, ctx.startKey) < 0 ? ctx.startKey : lastKey);
-  const { data: assignments } = await db
-    .from("assignments").select("period_key,category_id,amount").in("period_key", keys);
-  const assignedByPeriod = new Map<string, number>();
-  for (const a of assignments ?? []) {
-    if (!weekly.has(a.category_id)) continue;
-    assignedByPeriod.set(a.period_key, (assignedByPeriod.get(a.period_key) ?? 0) + Number(a.amount));
-  }
-  const baseByPeriod = new Map(keys.map((k) => [k, weeklyAllowance(assignedByPeriod.get(k) ?? 0)]));
-
-  // Spending in the Spending account and on the credit card.
-  const accounts = [settings.spending_account_id!, settings.credit_card_account_id].filter(Boolean) as string[];
-  const { data: onBudget } = await db.from("accounts").select("id").eq("on_budget", true);
-  const onBudgetIds = new Set((onBudget ?? []).map((a) => a.id as string));
+  // Spending from the 1st of the month to the end of its last week.
+  const onBudgetIds = (onBudget ?? []).map((a) => a.id as string);
+  const onBudgetSet = new Set(onBudgetIds);
   type Row = { id: string; account_id: string; date: string; amount: number; ynab_category_id: string | null; app_category_id: string | null; transfer_account_id: string | null };
-  const lastDay = addDays(lastWeek, 6);
   const [txns, standingOrders] = await Promise.all([
-    fetchAll<Row>((a, b) => db.from("transactions")
-      .select("id,account_id,date,amount,ynab_category_id,app_category_id,transfer_account_id")
-      .eq("deleted", false).in("account_id", accounts).gte("date", firstWeek).lte("date", lastDay)
-      .order("id").range(a, b)),
-    getStandingOrderIds(db, settings, firstWeek, lastDay),
+    onBudgetIds.length
+      ? fetchAll<Row>((a, b) => db.from("transactions")
+          .select("id,account_id,date,amount,ynab_category_id,app_category_id,transfer_account_id")
+          .eq("deleted", false).in("account_id", onBudgetIds).gte("date", period.start).lte("date", lastDay)
+          .order("id").range(a, b))
+      : Promise.resolve([] as Row[]),
+    getStandingOrderIds(db, settings, period.start, lastDay),
   ]);
   type Sub = { transaction_id: string; amount: number; ynab_category_id: string | null; app_category_id: string | null; transfer_account_id: string | null };
   const ids = txns.map((t) => t.id);
@@ -96,72 +104,78 @@ async function loadWeeks(db: SupabaseClient, untilDate: IsoDate): Promise<Loaded
     subs.push(...(data ?? []));
   }
   const subsByTxn = new Map<string, Sub[]>();
-  for (const s of subs) subsByTxn.set(s.transaction_id, [...(subsByTxn.get(s.transaction_id) ?? []), s]);
+  for (const sub of subs) subsByTxn.set(sub.transaction_id, [...(subsByTxn.get(sub.transaction_id) ?? []), sub]);
 
   const resolve = makeCategoryResolver(categories, settings.rta_ynab_category_id);
-  const spentByWeek = new Map<IsoDate, number>();
-  const byWeekCategory = new Map<IsoDate, Map<string, number>>();
+  const BEFORE = "before";
+  const spentByWeek = new Map<IsoDate, Map<string, number>>(); // week start (or "before") → category → spent
   const idsByWeek = new Map<IsoDate, string[]>();
   for (const t of txns) {
     if (standingOrders.has(t.id)) continue;
-    const wk = weekFor(t.date, startDay).start;
+    const wk = days[0] && t.date >= days[0] ? weekFor(t.date, startDay).start : BEFORE;
     let counted = false;
     for (const part of subsByTxn.get(t.id) ?? [t]) {
-      if (part.transfer_account_id && onBudgetIds.has(part.transfer_account_id)) continue;
+      if (part.transfer_account_id && onBudgetSet.has(part.transfer_account_id)) continue;
       const cat = resolve(part);
-      // Weekly categories count wherever they're spent from; uncategorised
-      // spending from the Spending account counts too.
-      const key = cat && weekly.has(cat) ? cat : !cat && t.account_id === settings.spending_account_id ? "uncategorised" : null;
+      const key = cat && weeklyIds.has(cat) ? cat : !cat && t.account_id === settings.spending_account_id ? "uncategorised" : null;
       if (!key) continue;
-      const spent = -Number(part.amount);
-      spentByWeek.set(wk, (spentByWeek.get(wk) ?? 0) + spent);
-      const m = byWeekCategory.get(wk) ?? new Map<string, number>();
-      m.set(key, (m.get(key) ?? 0) + spent);
-      byWeekCategory.set(wk, m);
+      const m = spentByWeek.get(wk) ?? new Map<string, number>();
+      m.set(key, (m.get(key) ?? 0) - Number(part.amount));
+      spentByWeek.set(wk, m);
       counted = true;
     }
-    if (counted) idsByWeek.set(wk, [...(idsByWeek.get(wk) ?? []), t.id]);
+    if (counted && wk !== BEFORE) idsByWeek.set(wk, [...(idsByWeek.get(wk) ?? []), t.id]);
   }
 
-  const weeks: { start: IsoDate; base: number; spent: number }[] = [];
-  for (let w = firstWeek; w <= lastWeek; w = addDays(w, 7)) {
-    // A week's allowance comes from the month its standing order is in.
-    const key = periodFor(w, payConfig).key;
-    weeks.push({ start: w, base: compareKeys(key, ctx.startKey) < 0 ? 0 : baseByPeriod.get(key) ?? 0, spent: spentByWeek.get(w) ?? 0 });
-  }
-  // If the budget starts part-way through a week, that first week gets a
-  // share of the allowance for the days it covers.
-  if (weeks.length && weeks[0].start < startDate) {
-    const days = daysBetween(startDate, addDays(weeks[0].start, 6)) + 1;
-    weeks[0].base = Math.round(((baseByPeriod.get(ctx.startKey) ?? 0) * days) / 7 / 10) * 10;
-  }
+  // Run the weeks in order: spending in earlier weeks (dated this month)
+  // comes off what's left for the later ones.
+  const max = settings.weekly_max;
+  const spentBefore = new Map<string, number>(spentByWeek.get(BEFORE) ?? []);
+  const weeks: WeekResult[] = days.map((start, i) => {
+    const thisWeek = spentByWeek.get(start) ?? new Map<string, number>();
+    const result = planWeek(
+      { start, end: addDays(start, 6) },
+      days.length - i,
+      weekly.map((c) => ({
+        id: c.id,
+        startOfMonth: startOfMonth.get(c.id) ?? 0,
+        spentBefore: spentBefore.get(c.id) ?? 0,
+        spentThisWeek: thisWeek.get(c.id) ?? 0,
+      })),
+      max,
+      thisWeek.get("uncategorised") ?? 0,
+    );
+    for (const [cat, amount] of thisWeek) spentBefore.set(cat, (spentBefore.get(cat) ?? 0) + amount);
+    return result;
+  });
 
-  return { ctx, results: runWeeks(weeks), byWeekCategory, idsByWeek, baseByPeriod, assignedByPeriod };
-}
-
-function periodSummary(l: Loaded, period: PayPeriod): PeriodWeeks {
-  const days = standingOrderDays(period, l.ctx.settings.standing_order_weekday!);
   return {
     period,
-    spendingMoney: l.assignedByPeriod.get(period.key) ?? 0,
-    allowance: l.baseByPeriod.get(period.key) ?? 0,
+    spendingMoney,
+    standingOrder: weeklyStandingOrder(spendingMoney, days.length, max),
     standingOrderDays: days,
-    weeks: l.results.filter((w) => days.includes(w.start)),
+    weeks,
+    spentByWeek,
+    idsByWeek,
   };
 }
 
 export async function loadWeek(db: SupabaseClient, requestedStart?: string): Promise<WeekData | WeekSetupNeeded> {
-  const ctx0 = await getBudgetContext(db);
-  const startDay = ctx0.settings.standing_order_weekday ?? 0;
-  const thisWeek = weekFor(ctx0.today, startDay);
+  const ctx = await getBudgetContext(db);
+  const missing = setupMissing(ctx);
+  if (missing) return missing;
+  const startDay = ctx.settings.standing_order_weekday!;
+  const thisWeek = weekFor(ctx.today, startDay);
   let target = requestedStart && /^\d{4}-\d{2}-\d{2}$/.test(requestedStart) ? weekFor(requestedStart, startDay) : thisWeek;
+  // The first week is the first one that starts in the budget's first month.
+  const firstWeek = standingOrderDays(periodByKey(ctx.startKey), startDay)[0];
+  if (target.start < firstWeek) target = { start: firstWeek, end: addDays(firstWeek, 6) };
 
-  const loaded = await loadWeeks(db, target.end > thisWeek.end ? target.end : thisWeek.end);
-  if (!("results" in loaded)) return loaded;
-  const { ctx, results } = loaded;
-  if (target.start < results[0].start) target = { start: results[0].start, end: results[0].end };
-  const week = results.find((w) => w.start === target.start)!;
+  const monthKey = periodFor(target.start).key;
+  const month = await loadMonthWeeks(db, ctx, monthKey);
+  const week = month.weeks.find((w) => w.start === target.start)!;
   const isCurrentWeek = week.start === thisWeek.start;
+  const { spentByWeek, idsByWeek, ...periodWeeks } = month;
 
   return {
     ready: true,
@@ -169,19 +183,20 @@ export async function loadWeek(db: SupabaseClient, requestedStart?: string): Pro
     week,
     isCurrentWeek,
     pace: isCurrentWeek ? pace(week, ctx.today) : null,
-    periodWeeks: periodSummary(loaded, periodFor(week.start, ctx.payConfig)),
-    byCategory: loaded.byWeekCategory.get(week.start) ?? new Map(),
-    transactionIds: loaded.idsByWeek.get(week.start) ?? [],
-    prevStart: week.start > results[0].start ? addDays(week.start, -7) : null,
+    periodWeeks,
+    byCategory: spentByWeek.get(week.start) ?? new Map(),
+    transactionIds: idsByWeek.get(week.start) ?? [],
+    prevStart: week.start > firstWeek ? addDays(week.start, -7) : null,
     nextStart: addDays(week.start, 7),
   };
 }
 
-/** Weeks of one month, for the payday summary. */
+/** Weeks of one month, for the month summary. */
 export async function loadPeriodWeeks(db: SupabaseClient, periodKey: string): Promise<PeriodWeeks | WeekSetupNeeded> {
   const ctx = await getBudgetContext(db);
-  const period = periodByKey(periodKey, ctx.payConfig);
-  const loaded = await loadWeeks(db, period.end);
-  if (!("results" in loaded)) return loaded;
-  return periodSummary(loaded, period);
+  const missing = setupMissing(ctx);
+  if (missing) return missing;
+  const { spentByWeek, idsByWeek, ...rest } = await loadMonthWeeks(db, ctx, periodKey);
+  void spentByWeek; void idsByWeek;
+  return rest;
 }

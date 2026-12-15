@@ -69,9 +69,9 @@ export function SettingsForm(props: {
           </span>
         </label>
         <p className="muted small">
-          Your weekly allowance is the money assigned to your weekly spending categories
-          this month × 12 ÷ 52. Choose those categories in Budget → Edit categories.
-          Anything left at the end of a week rolls into the next.
+          Each week, your weekly spending categories get what they have left for the month,
+          shared evenly over the weeks left. Choose those categories in Budget → Edit categories.
+          You can set a weekly maximum on the This week tab.
         </p>
       </section>
 
