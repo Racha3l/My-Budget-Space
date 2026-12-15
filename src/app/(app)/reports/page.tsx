@@ -64,14 +64,14 @@ async function Reports({ searchParams }: { searchParams: Search }) {
 
   return (
     <div className="stack">
-      <nav className="period-nav card pad" aria-label="Pay period">
-        <Link href={href({ period: shiftKey(endKey, -1) })} aria-label="Previous pay period" className="btn">‹</Link>
+      <nav className="period-nav card pad" aria-label="Month">
+        <Link href={href({ period: shiftKey(endKey, -1) })} aria-label="Previous month" className="btn">‹</Link>
         <div className="center">
           <strong>{periodRange}</strong>
-          <span className="muted small">{isCurrent ? "This pay period (so far)" : "Pay period"}</span>
+          <span className="muted small">{isCurrent ? "This month (so far)" : "Month"}</span>
         </div>
         {compareKeys(endKey, currentKey) < 0
-          ? <Link href={href({ period: shiftKey(endKey, 1) })} aria-label="Next pay period" className="btn">›</Link>
+          ? <Link href={href({ period: shiftKey(endKey, 1) })} aria-label="Next month" className="btn">›</Link>
           : <span className="btn" aria-hidden style={{ visibility: "hidden" }}>›</span>}
       </nav>
 
@@ -79,10 +79,10 @@ async function Reports({ searchParams }: { searchParams: Search }) {
         <div>
           <h2 id="by-cat">Spending by category</h2>
           <p className="hero-amount">{formatMilliunits(ranked.total)}</p>
-          <p className="muted small">Spent {isCurrent ? "so far this" : "in this"} pay period. Tap a category to see it over time.</p>
+          <p className="muted small">Spent {isCurrent ? "so far this" : "in this"} month. Tap a category to see it over time.</p>
         </div>
         {ranked.rows.length === 0 ? (
-          <p className="muted">No spending in this pay period.</p>
+          <p className="muted">No spending in this month.</p>
         ) : (
           <ul className="meter-list">
             {[...ranked.rows, ...(ranked.other ? [ranked.other] : [])].map((r) => {
@@ -110,14 +110,14 @@ async function Reports({ searchParams }: { searchParams: Search }) {
       <section className="card pad stack" aria-labelledby="over-time">
         <div>
           <h2 id="over-time">Spending over time</h2>
-          <p className="muted small">{category ? names.get(category) : "All spending"}, per pay period. Tap a column to pick that period.</p>
+          <p className="muted small">{category ? names.get(category) : "All spending"}, per month. Tap a column to pick that period.</p>
         </div>
         <ReportFilters period={endKey} category={category} months={months} groups={groups} />
         <SpendingColumns columns={columns} selected={endKey} average={average} />
         <details>
           <summary className="small">Show as a table</summary>
           <table className="viz-table">
-            <thead><tr><th scope="col">Pay period</th><th scope="col">Spent</th></tr></thead>
+            <thead><tr><th scope="col">Month</th><th scope="col">Spent</th></tr></thead>
             <tbody>
               {columns.map((c) => (
                 <tr key={c.key}><th scope="row">{c.range}</th><td>{formatMilliunits(c.value)}</td></tr>

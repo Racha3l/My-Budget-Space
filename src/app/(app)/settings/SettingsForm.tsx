@@ -29,13 +29,13 @@ export function SettingsForm(props: {
   return (
     <form action={action} className="stack">
       <section className="card pad stack">
-        <h2>Pay periods</h2>
+        <h2>Months</h2>
         <label className="field">
           <span>Payday (day of the month)</span>
           <input name="payday_day" type="number" inputMode="numeric" min={1} max={31} defaultValue={s.payday_day} required />
           <span className="muted small">
             If it falls on a weekend or bank holiday, the period starts on the working day before.
-            Current pay period: {props.currentPeriod}.
+            Current month: {props.currentPeriod}.
           </span>
         </label>
         <label className="field">
@@ -70,7 +70,7 @@ export function SettingsForm(props: {
         </label>
         <p className="muted small">
           Your weekly allowance is the money assigned to your weekly spending categories
-          this pay period × 12 ÷ 52. Choose those categories in Budget → Edit categories.
+          this month × 12 ÷ 52. Choose those categories in Budget → Edit categories.
           Anything left at the end of a week rolls into the next.
         </p>
       </section>

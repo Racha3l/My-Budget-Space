@@ -104,7 +104,7 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
           e.preventDefault();
           run(() => (adding ? addBill(fields) : saveBill(bill.key, fields)));
         }}>
-          {adding && <p className="muted small">For bills the app can&rsquo;t spot by itself, like yearly ones. It&rsquo;s expected every pay period on that day until you delete it.</p>}
+          {adding && <p className="muted small">For bills the app can&rsquo;t spot by itself, like yearly ones. It&rsquo;s expected every month on that day until you delete it.</p>}
           <label className="field">
             <span>Name</span>
             <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} placeholder={adding ? "e.g. TV licence" : ""} />
@@ -132,7 +132,7 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
           <section className="sheet-section stack">
             {period && bill.kind !== "paid" && (
               <button type="button" className="btn" disabled={pending} onClick={() => run(() => skipBill(period, bill.key, bill.label))}>
-                Skip this pay period only
+                Skip this month only
               </button>
             )}
             {bill.manual ? (
@@ -144,7 +144,7 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
                 <button type="button" className="btn" disabled={pending} onClick={() => run(() => setNotABill(bill.key, true))}>
                   Not a bill: take it out of Bills
                 </button>
-                <p className="muted small">It won&rsquo;t be predicted or counted in any pay period. You can put it back from the bottom of the Bills tab.</p>
+                <p className="muted small">It won&rsquo;t be predicted or counted in any month. You can put it back from the bottom of the Bills tab.</p>
                 {bill.edited && (
                   <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => run(() => resetBill(bill.key))}>
                     Undo my changes (use the app&rsquo;s guess)

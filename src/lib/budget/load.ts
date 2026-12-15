@@ -8,6 +8,7 @@ import { todayInLondon } from "@/lib/dates/iso";
 import {
   compareKeys, keysBetween, periodByKey, periodFor, type PayConfig, type PayPeriod,
 } from "@/lib/dates/pay-period";
+import { applyYnabFigures } from "./ynab-figures";
 import { computeBudget, type AmountsByCategory, type PeriodBudget } from "./compute";
 import { getCategoryTree, getStandingOrderIds, makeCategoryResolver, RTA, type AppCategory, type AppGroup } from "./categories";
 
@@ -32,7 +33,7 @@ export async function getBudgetContext(db: SupabaseClient): Promise<BudgetContex
 
   let startKey = settings.budget_start_period;
   if (!startKey) {
-    // First visit: the budget starts with the current pay period.
+    // First visit: the budget starts with the current month.
     startKey = current.key;
     await createAdminClient().from("settings").update({ budget_start_period: startKey }).eq("id", 1);
   }
@@ -43,28 +44,27 @@ export async function getBudgetContext(db: SupabaseClient): Promise<BudgetContex
   return { settings, payConfig, today, current, startKey, groups: tree.groups, categories: tree.categories };
 }
 
-const CARD_GROUP = "Credit Card Payments";
-
 /**
- * Every credit card needs a payment category. Links one with the card's name
- * in "Credit Card Payments", or creates it. Returns true if anything changed.
+ * Every credit card needs a payment category. YNAB makes one named after the
+ * card, and sync copies it here; this links it to its card. Returns true if
+ * anything changed.
  */
 async function ensureCardPaymentCategories(db: SupabaseClient, categories: AppCategory[]): Promise<boolean> {
   const { data: cards } = await db.from("accounts").select("id,name")
     .eq("type", "creditCard").eq("on_budget", true).eq("deleted", false);
   const missing = (cards ?? []).filter((c) => !categories.some((x) => x.credit_card_account_id === c.id));
   if (missing.length === 0) return false;
+  const { data: group } = await db.from("category_groups").select("id").eq("name", "Credit Card Payments").maybeSingle();
+  if (!group) return false;
   const admin = createAdminClient();
-  let { data: group } = await admin.from("category_groups").select("id").eq("name", CARD_GROUP).maybeSingle();
-  if (!group) {
-    ({ data: group } = await admin.from("category_groups").insert({ name: CARD_GROUP, sort_order: -1 }).select("id").single());
-  }
+  let changed = false;
   for (const card of missing) {
-    const sameName = categories.find((c) => c.group_id === group!.id && c.name === card.name && !c.credit_card_account_id);
-    if (sameName) await admin.from("categories").update({ credit_card_account_id: card.id }).eq("id", sameName.id);
-    else await admin.from("categories").insert({ group_id: group!.id, name: card.name, credit_card_account_id: card.id });
+    const sameName = categories.find((c) => c.group_id === group.id && c.name === card.name && !c.credit_card_account_id);
+    if (!sameName) continue;
+    await admin.from("categories").update({ credit_card_account_id: card.id }).eq("id", sameName.id);
+    changed = true;
   }
-  return true;
+  return changed;
 }
 
 export interface CardInfo {
@@ -198,7 +198,7 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
   }
   if (compareKeys(ctx.current.key, lastKey) > 0) lastKey = ctx.current.key;
 
-  const budget = computeBudget(
+  const computed = computeBudget(
     {
       periodKeys: keysBetween(startKey, lastKey),
       categoryIds: categories.map((c) => c.id),
@@ -211,6 +211,22 @@ export async function loadBudget(db: SupabaseClient, requestedKey?: string): Pro
       paymentCategoryByCard,
     },
     targetKey,
+  );
+
+  // YNAB is in charge of the budget: use its figures where it has them.
+  const [{ data: monthRows }, { data: monthCats }] = await Promise.all([
+    db.from("ynab_months").select("month,income,budgeted,to_be_budgeted").gte("month", targetKey),
+    db.from("ynab_month_categories").select("ynab_category_id,budgeted,activity,balance").eq("month", targetKey),
+  ]);
+  const month = (monthRows ?? []).find((m) => m.month === targetKey);
+  const budget = applyYnabFigures(
+    computed,
+    new Map(categories.filter((c) => c.ynab_category_id).map((c) => [c.id, c.ynab_category_id!])),
+    month ? { income: Number(month.income), to_be_budgeted: Number(month.to_be_budgeted) } : null,
+    new Map((monthCats ?? []).map((m) => [m.ynab_category_id as string, {
+      budgeted: Number(m.budgeted), activity: Number(m.activity), balance: Number(m.balance),
+    }])),
+    month ? (monthRows ?? []).filter((m) => m.month > targetKey).reduce((n, m) => n + Number(m.budgeted), 0) : null,
   );
   const cards: CardInfo[] = cardAccounts.map((a) => ({
     accountId: a.id as string,

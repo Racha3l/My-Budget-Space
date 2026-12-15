@@ -85,7 +85,7 @@ export function WeekView(props: {
 
       {props.standingOrderDays.length === 5 && (
         <div className="card warn-banner">
-          <strong>5 standing orders this pay period</strong> ({props.standingOrderDays.join(", ")}).
+          <strong>5 standing orders this month</strong> ({props.standingOrderDays.join(", ")}).
           {props.periodAllowance > 0
             ? <> Keep an extra {formatMilliunits(props.periodAllowance)} in your Bills account for the extra week.</>
             : <> Your Bills account will need an extra week&rsquo;s money.</>}
@@ -108,7 +108,7 @@ export function WeekView(props: {
                 <span className="cat-name">
                   {c.name}
                   <span className="muted small block">
-                    Spent {formatMilliunits(c.spentThisWeek)} this week · {formatMilliunits(c.available)} left for the pay period
+                    Spent {formatMilliunits(c.spentThisWeek)} this week · {formatMilliunits(c.available)} left for the month
                   </span>
                 </span>
                 <span className="cat-assigned">
@@ -146,7 +146,7 @@ export function WeekView(props: {
       <p className="muted small scope-note top-gap">
         &ldquo;A week&rdquo; is each category&rsquo;s pay-period amount × 12 ÷ 52. &ldquo;Left this week&rdquo; is
         that minus what you&rsquo;ve spent from it this week (rollover from last week is in the total at the
-        top, not per category). Tap a category to assign or move money for the pay period {props.periodLabel}.
+        top, not per category). Tap a category to assign or move money for the month {props.periodLabel}.
       </p>
 
       <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>

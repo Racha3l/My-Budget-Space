@@ -3,7 +3,7 @@
 export const UNCATEGORISED = "uncategorised";
 
 export interface SpendingPart {
-  /** Pay period key, "YYYY-MM". */
+  /** Month key, "YYYY-MM". */
   key: string;
   /** App category id, or UNCATEGORISED. */
   category: string;

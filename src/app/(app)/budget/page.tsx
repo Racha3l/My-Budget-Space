@@ -23,10 +23,10 @@ export default async function BudgetPage({
   if (view === "bills") return <BillsPage db={supabase} periodKey={p} />;
   if (view === "plan") return <PlanPage db={supabase} periodKey={p} />;
   const { ctx, period, budget, uncategorised, targets, groups, all } = await loadBudgetViews(supabase, p);
-  // Pay periods that haven't started are planned on the Plan tab.
+  // Months that haven't started are planned on the Plan tab.
   if (compareKeys(period.key, ctx.current.key) > 0) return <PlanPage db={supabase} periodKey={period.key} />;
 
-  // Payday: offer to assign this pay period's plan, if you made one.
+  // Payday: offer to assign this month's plan, if you made one.
   const [{ data: plan }, { data: planRows }] = await Promise.all([
     supabase.from("pay_plans").select("applied_at").eq("period_key", period.key).maybeSingle(),
     supabase.from("plan_amounts").select("amount").eq("period_key", period.key),
@@ -43,7 +43,7 @@ export default async function BudgetPage({
           <h2>Set up your budget</h2>
           <p className="muted">
             Copy your category groups and categories from YNAB to get started. Your
-            YNAB assigned amounts aren&rsquo;t copied: you assign money here, per pay period.
+            YNAB assigned amounts aren&rsquo;t copied: you assign money here, per month.
           </p>
           <ImportButton label="Copy categories from YNAB" />
           <Link href="/budget/categories" className="btn">Or create them yourself</Link>

@@ -21,7 +21,7 @@ export default async function SettingsPage() {
     category: catName.get(r.category_id as string) ?? "A deleted category",
   }));
 
-  // Offer the last 12 pay periods (and the current setting) as start options.
+  // Offer the last 12 months (and the current setting) as start options.
   const keys = new Set<string>([ctx.startKey]);
   for (let i = 0; i < 12; i++) keys.add(shiftKey(ctx.current.key, -i));
   const periods = [...keys].sort().reverse().map((k) => {

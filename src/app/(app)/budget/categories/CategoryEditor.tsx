@@ -70,7 +70,7 @@ export function CategoryEditor({ groups }: { groups: Group[] }) {
                       <button onClick={() => run(() => setHidden("category", c.id, !c.hidden))}>{c.hidden ? "Show" : "Hide"}</button>
                       {!c.card && <button className="danger-text" aria-label={`Delete ${c.name}`} disabled={pending}
                         onClick={() => {
-                          if (window.confirm(`Delete "${c.name}" for good? Money assigned to it in any pay period goes back to Ready to Assign and its transactions become uncategorised. If it came from YNAB, copying categories from YNAB again would bring it back. This can't be undone.`)) {
+                          if (window.confirm(`Delete "${c.name}" for good? Money assigned to it in any month goes back to Ready to Assign and its transactions become uncategorised. If it came from YNAB, copying categories from YNAB again would bring it back. This can't be undone.`)) {
                             run(() => deleteCategory(c.id));
                           }
                         }}>Delete</button>}

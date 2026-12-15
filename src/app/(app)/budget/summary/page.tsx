@@ -6,7 +6,7 @@ import { compareKeys, shiftKey } from "@/lib/dates/pay-period";
 import { formatShort } from "@/lib/dates/iso";
 import { formatMilliunits } from "@/lib/money";
 
-export const metadata = { title: "Pay period summary" };
+export const metadata = { title: "Month summary" };
 
 export default async function SummaryPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const { p } = await searchParams;
@@ -60,7 +60,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
       </ul>
       <div className="footer-links">
         {compareKeys(shiftKey(key, -1), ctx.startKey) >= 0 && (
-          <Link href={`/budget/summary?p=${shiftKey(key, -1)}`} className="btn btn-small">‹ Earlier pay period</Link>
+          <Link href={`/budget/summary?p=${shiftKey(key, -1)}`} className="btn btn-small">‹ Earlier month</Link>
         )}
       </div>
     </>

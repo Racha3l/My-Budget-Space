@@ -14,7 +14,7 @@ import { PaymentCategoryButton, type PickCategory } from "./PaymentCategoryButto
 import { groupsIn, loadBudgetViews } from "@/lib/budget/views";
 import { loadPayeeRules, type PayeeRules } from "@/lib/payee-rules/load";
 
-/** Money going out of the Bills account in a pay period: paid, and still to come. */
+/** Money going out of the Bills account in a month: paid, and still to come. */
 export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodKey?: string }) {
   const data = await loadBills(db, periodKey);
   if (!data.ready) {
@@ -24,7 +24,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         <section className="card pad stack">
           <h2>Choose your Bills account</h2>
           <p className="muted">
-            Pick it in <Link href="/settings" className="link">Settings</Link> to see what comes out of it each pay period.
+            Pick it in <Link href="/settings" className="link">Settings</Link> to see what comes out of it each month.
           </p>
         </section>
       </>
@@ -62,15 +62,15 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
     <>
       <ViewToggle view="bills" />
       <header className="page-header period-nav">
-        <Link href={href(data.prevKey)} className="icon-btn" aria-label="Previous pay period">‹</Link>
+        <Link href={href(data.prevKey)} className="icon-btn" aria-label="Previous month">‹</Link>
         <div className="period-title">
           <h1>{range}</h1>
-          {data.isCurrent ? <span className="muted small">This pay period</span> : (
-            <Link href="/budget?view=bills" className="small link">Back to this pay period</Link>
+          {data.isCurrent ? <span className="muted small">This month</span> : (
+            <Link href="/budget?view=bills" className="small link">Back to this month</Link>
           )}
         </div>
         {data.nextKey
-          ? <Link href={href(data.nextKey)} className="icon-btn" aria-label="Next pay period">›</Link>
+          ? <Link href={href(data.nextKey)} className="icon-btn" aria-label="Next month">›</Link>
           : <span className="icon-btn disabled" aria-hidden>›</span>}
       </header>
 
@@ -79,7 +79,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         <dl className="stats">
           <div><dt>{data.isFuture ? "Expected" : "Paid so far"}</dt><dd>{formatMilliunits(data.isFuture ? data.upcomingTotal : data.paidTotal)}</dd></div>
           {!data.isFuture && <div><dt>Still to come</dt><dd>{formatMilliunits(data.upcomingTotal)}</dd></div>}
-          {!data.isFuture && <div><dt>Total this pay period</dt><dd>{formatMilliunits(data.paidTotal + data.upcomingTotal)}</dd></div>}
+          {!data.isFuture && <div><dt>Total this month</dt><dd>{formatMilliunits(data.paidTotal + data.upcomingTotal)}</dd></div>}
           {data.balance !== null && <div><dt>In {data.accountName} now</dt><dd>{formatMilliunits(data.balance)}</dd></div>}
         </dl>
         {spare !== null && data.upcomingTotal > 0 && (
@@ -159,7 +159,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 <span className="stack-tight">
                   <span>{u.label}</span>
                   <span className="muted small">
-                    Usually {formatMilliunits(u.typical!)} a pay period{u.paidSoFar ? `, ${formatMilliunits(u.paidSoFar)} so far` : ""}
+                    Usually {formatMilliunits(u.typical!)} a month{u.paidSoFar ? `, ${formatMilliunits(u.paidSoFar)} so far` : ""}
                     {u.category && !rules.has(u.key) ? ` · in ${u.category}` : ""}
                   </span>
                   <FutureCategory u={u} rules={rules} choices={pickChoices} />
@@ -177,7 +177,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
 
       {data.skipped.length > 0 && (
         <>
-          <h2 className="section-title">Skipped this pay period</h2>
+          <h2 className="section-title">Skipped this month</h2>
           <ul className="card list">
             {data.skipped.map((s) => (
               <li key={s.key} className="row-link">
@@ -199,7 +199,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
         <>
           <h2 className="section-title">{data.isCurrent ? "Already gone out" : "Went out"}</h2>
           {data.paid.length === 0 && so.paid.length === 0 ? (
-            <p className="card pad muted">Nothing has gone out of {data.accountName} yet this pay period.</p>
+            <p className="card pad muted">Nothing has gone out of {data.accountName} yet this month.</p>
           ) : (
             <ul className="card list">
               {so.paid.length > 0 && (
@@ -266,10 +266,10 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
 
       <p className="muted small">
         &ldquo;Still to come&rdquo; is an estimate from anything that went out of {data.accountName} in at
-        least two of the last three pay periods. Bills are expected on the same day after payday as last
-        time, for the same amount. Regular spending (3 or more payments a pay period) is expected to add up
-        to last pay period&rsquo;s total. One-off payments aren&rsquo;t predicted. Tap Skip on anything
-        you won&rsquo;t pay this pay period, or Edit to change a bill&rsquo;s name, amount or day, or to
+        least two of the last three months. Bills are expected on the same day of the month as last
+        time, for the same amount. Regular spending (3 or more payments a month) is expected to add up
+        to last month&rsquo;s total. One-off payments aren&rsquo;t predicted. Tap Skip on anything
+        you won&rsquo;t pay this month, or Edit to change a bill&rsquo;s name, amount or day, or to
         take something that isn&rsquo;t a bill out of Bills for good.
       </p>
     </>

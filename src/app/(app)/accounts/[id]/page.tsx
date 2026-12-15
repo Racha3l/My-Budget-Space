@@ -35,7 +35,7 @@ export default async function AccountPage({
     account = data;
   }
 
-  // Optional: limit to one category and/or one pay period (from the budget screen).
+  // Optional: limit to one category and/or one month (from the budget screen).
   let period: { start: string; end: string } | null = null;
   let categoryName: string | null = null;
   if (sp.p || sp.category || sp.filter === "uncategorised") {

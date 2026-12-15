@@ -16,11 +16,11 @@ export interface PurchaseView {
   date: string;
   /** Saved so far: the category's balance now. */
   saved: number;
-  /** What to put aside this pay period to be ready on time. */
+  /** What to put aside this month to be ready on time. */
   perPeriod: number;
-  /** Of that, still to assign this pay period. */
+  /** Of that, still to assign this month. */
   stillToAssign: number;
-  /** Planned for the pay period on the plan above. */
+  /** Planned for the month on the plan above. */
   planned: number;
 }
 
@@ -42,7 +42,7 @@ export function Purchases(props: {
       <h2 className="part-title">Future purchases</h2>
       <p className="muted small scope-note">
         Big things you&rsquo;re saving up for. Each one gets its own category, with a target to have the money by
-        the date, so you&rsquo;ll see what to put aside each pay period. &ldquo;Fill from targets&rdquo; above adds
+        the date, so you&rsquo;ll see what to put aside each month. &ldquo;Fill from targets&rdquo; above adds
         them to your plan.
       </p>
       {props.purchases.length === 0 && !adding && <p className="card pad muted">Nothing yet.</p>}
@@ -90,8 +90,8 @@ function PurchaseCard({ p, planLabel, onEdit, onAssign }: { p: PurchaseView; pla
           {late
             ? "The date has passed. Change the date, or put the rest aside now."
             : p.stillToAssign > 0
-              ? `Put aside ${formatMilliunits(p.perPeriod)} this pay period to be ready on time (${formatMilliunits(p.stillToAssign)} still to assign).`
-              : `On track: this pay period's ${formatMilliunits(p.perPeriod)} is assigned.`}
+              ? `Put aside ${formatMilliunits(p.perPeriod)} this month to be ready on time (${formatMilliunits(p.stillToAssign)} still to assign).`
+              : `On track: this month's ${formatMilliunits(p.perPeriod)} is assigned.`}
           {p.planned > 0 && ` ${formatMilliunits(p.planned)} planned for ${planLabel}.`}
         </p>
       )}

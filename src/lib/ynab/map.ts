@@ -63,5 +63,23 @@ export function mapBudgetDelta(budget: YnabBudgetDetail, syncedAt: string) {
       transfer_account_id: s.transfer_account_id ?? null,
       deleted: s.deleted,
     })),
+    months: (budget.months ?? []).map((m) => ({
+      month: m.month.slice(0, 7),
+      income: m.income,
+      budgeted: m.budgeted,
+      activity: m.activity,
+      to_be_budgeted: m.to_be_budgeted,
+      deleted: m.deleted,
+      synced_at: syncedAt,
+    })),
+    monthCategories: (budget.months ?? []).flatMap((m) =>
+      (m.categories ?? []).map((c) => ({
+        month: m.month.slice(0, 7),
+        ynab_category_id: c.id,
+        budgeted: c.budgeted,
+        activity: c.activity,
+        balance: c.balance,
+      })),
+    ),
   };
 }

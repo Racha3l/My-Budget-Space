@@ -7,7 +7,7 @@ import { compareKeys, keysBetween, periodByKey, periodFor, shiftKey } from "@/li
 import { UNCATEGORISED, spendingByPeriod, type SpendingPart } from "./spending";
 
 /**
- * Loads spending for the `count` pay periods ending with `endKey`. Unlike the
+ * Loads spending for the `count` months ending with `endKey`. Unlike the
  * budget, reports go back before your budget start (as far as YNAB has data).
  * Moves between your own budget accounts (including card payments and the
  * weekly standing order) aren't spending; income (Ready to Assign) isn't either.

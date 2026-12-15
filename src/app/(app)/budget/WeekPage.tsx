@@ -31,7 +31,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
   }
 
   const { week, periodWeeks } = data;
-  // Category balances come from the pay period this week belongs to.
+  // Category balances come from the month this week belongs to.
   const { budget, all, choices, groups, ctx } = await loadBudgetViews(db, periodWeeks.period.key);
   // Credit card spending this week and the three before.
   const cardWeekStarts = [0, 1, 2, 3].map((n) => addDays(week.start, -7 * n));

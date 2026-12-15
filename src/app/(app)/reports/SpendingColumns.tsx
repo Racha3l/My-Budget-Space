@@ -19,7 +19,7 @@ const tick = (m: number) => {
   return p >= 10_000 ? `£${p / 1000}K` : `£${p.toLocaleString("en-GB", { maximumFractionDigits: 2 })}`;
 };
 
-/** Spending per pay period: one series, the selected period emphasised, the rest grey. */
+/** Spending per month: one series, the selected period emphasised, the rest grey. */
 export function SpendingColumns({ columns, selected, average }: { columns: Column[]; selected: string; average: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 340, H = 190, L = 44, R = 8, T = 12, B = 24;
@@ -36,7 +36,7 @@ export function SpendingColumns({ columns, selected, average }: { columns: Colum
       <p className="viz-readout" aria-live="polite">
         {s ? <><strong>{formatMilliunits(s.value)}</strong> <span className="muted">· {s.range}</span></> : " "}
       </p>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Spending per pay period. The table below has the figures.">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Spending per month. The table below has the figures.">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className={t === 0 ? "viz-base" : "viz-grid"} />
@@ -70,7 +70,7 @@ export function SpendingColumns({ columns, selected, average }: { columns: Colum
           );
         })}
       </svg>
-      {average > 0 && <p className="muted small viz-note"><span className="viz-key-avg" aria-hidden /> Average {formatMilliunits(average)} a pay period</p>}
+      {average > 0 && <p className="muted small viz-note"><span className="viz-key-avg" aria-hidden /> Average {formatMilliunits(average)} a month</p>}
     </div>
   );
 }

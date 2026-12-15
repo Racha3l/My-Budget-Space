@@ -1,8 +1,8 @@
 /**
- * Category targets, per pay period:
- *  - set_aside: assign X every pay period.
- *  - refill:    top the category up to X each pay period (counts what rolled over).
- *  - by_date:   have X by a date, spread evenly over the pay periods left.
+ * Category targets, per month:
+ *  - set_aside: assign X every month.
+ *  - refill:    top the category up to X each month (counts what rolled over).
+ *  - by_date:   have X by a date, spread evenly over the months left.
  */
 export type TargetType = "set_aside" | "refill" | "by_date";
 
@@ -14,15 +14,15 @@ export interface Target {
 }
 
 export interface TargetStatus {
-  /** Total that should be assigned this pay period. */
+  /** Total that should be assigned this month. */
   needed: number;
-  /** Still to assign this pay period. */
+  /** Still to assign this month. */
   underfunded: number;
   met: boolean;
 }
 
 /**
- * `periodsLeft` (by_date only) is the number of pay periods from this one up
+ * `periodsLeft` (by_date only) is the number of months from this one up
  * to and including the one containing the target date; 1 if it has passed.
  */
 export function targetStatus(

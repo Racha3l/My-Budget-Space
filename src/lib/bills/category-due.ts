@@ -11,11 +11,11 @@ export interface CategoryDue {
   day: number;
   /** True when worked out from transactions rather than set by you. */
   guessed: boolean;
-  /** The date it's due in this pay period. */
+  /** The date it's due in this month. */
   expected: IsoDate;
-  /** Latest payment in this pay period, if any. */
+  /** Latest payment in this month, if any. */
   paidOn: IsoDate | null;
-  /** Due date has passed in the current pay period and nothing has gone out. */
+  /** Due date has passed in the current month and nothing has gone out. */
   late: boolean;
 }
 

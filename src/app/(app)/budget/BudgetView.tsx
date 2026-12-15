@@ -19,11 +19,11 @@ export interface CategoryView {
   groupId?: string;
   groupName?: string;
   home?: CategoryHome;
-  /** False for credit card payment categories, which stay in the pay period view. */
+  /** False for credit card payment categories, which stay in the month view. */
   movable?: boolean;
   /** Bill categories: the day of the month you set for it, if any. */
   dueDay?: number | null;
-  /** Bill categories: when it goes out this pay period (Bills tab only). */
+  /** Bill categories: when it goes out this month (Bills tab only). */
   due?: { day: number; guessed: boolean; expected: string; paidOn: string | null; late: boolean } | null;
   carried: number;
   assigned: number;
@@ -61,7 +61,7 @@ export function categoryNote(c: CategoryView): { text: string; tone?: "warn" | "
     const credit = c.creditOverspent!;
     const cash = -c.available - credit;
     return cash > 0
-      ? { text: `Overspent: ${formatMilliunits(cash)} comes off next pay period, ${formatMilliunits(credit)} on a card is added to card debt`, tone: "neg" }
+      ? { text: `Overspent: ${formatMilliunits(cash)} comes off next month, ${formatMilliunits(credit)} on a card is added to card debt`, tone: "neg" }
       : { text: `Overspent ${formatMilliunits(credit)} on a credit card: added to card debt`, tone: "neg" };
   }
   if (c.card) {
@@ -79,7 +79,7 @@ export function categoryNote(c: CategoryView): { text: string; tone?: "warn" | "
 }
 
 const SECTIONS: { home: CategoryHome; title: string; href?: (periodKey: string) => string }[] = [
-  { home: "period", title: "Pay period" },
+  { home: "period", title: "Month" },
   { home: "week", title: "This week: weekly spending", href: () => "/budget?view=week" },
   { home: "bills", title: "Bills", href: (k) => `/budget?view=bills&p=${k}` },
 ];
@@ -90,7 +90,7 @@ export function BudgetView(props: {
   targetsUnderfunded: number;
   overspentLastPeriod: number;
   assignedInFuture: number;
-  /** A plan you made for this pay period that hasn't been assigned yet. */
+  /** A plan you made for this month that hasn't been assigned yet. */
   pendingPlan?: { total: number; count: number } | null;
   /** Every visible category group. */
   groups: BudgetGroupView[];
@@ -115,16 +115,16 @@ export function BudgetView(props: {
       <ViewToggle view="period" />
       <header className="page-header period-nav">
         {period.prevKey ? (
-          <Link href={`/budget?p=${period.prevKey}`} className="icon-btn" aria-label="Previous pay period">‹</Link>
+          <Link href={`/budget?p=${period.prevKey}`} className="icon-btn" aria-label="Previous month">‹</Link>
         ) : <span className="icon-btn disabled" aria-hidden>‹</span>}
         <div className="period-title">
           <h1>{period.label}</h1>
           {!period.isCurrent && (
-            <Link href={`/budget?p=${period.currentKey}`} className="small link">Back to this pay period</Link>
+            <Link href={`/budget?p=${period.currentKey}`} className="small link">Back to this month</Link>
           )}
-          {period.isCurrent && <span className="muted small">This pay period</span>}
+          {period.isCurrent && <span className="muted small">This month</span>}
         </div>
-        <Link href={`/budget?p=${period.nextKey}`} className="icon-btn" aria-label={period.isCurrent ? "Plan next pay period" : "Next pay period"}>›</Link>
+        <Link href={`/budget?p=${period.nextKey}`} className="icon-btn" aria-label={period.isCurrent ? "Plan next month" : "Next month"}>›</Link>
       </header>
 
       <section className={rtaClass} aria-live="polite">
@@ -168,7 +168,7 @@ export function BudgetView(props: {
 
       {props.weekly && (
         <Link href="/budget?view=week" className="card weekly-card">
-          <span className="muted small">Weekly spending money this pay period</span>
+          <span className="muted small">Weekly spending money this month</span>
           <strong>
             {formatMilliunits(props.weekly.spendingMoney)} → {formatMilliunits(props.weekly.allowance)} a week
           </strong>
@@ -204,7 +204,7 @@ export function BudgetView(props: {
         );
       })}
       <p className="muted small scope-note top-gap">
-        Tap a category and use &ldquo;Show in&rdquo; to move it between Pay period, This week and Bills.
+        Tap a category and use &ldquo;Show in&rdquo; to move it between Month, This week and Bills.
       </p>
 
       <div className="footer-links">
@@ -295,7 +295,7 @@ function DueLine({ due }: { due: NonNullable<CategoryView["due"]> }) {
   return <span className="small block muted">{on} · next {formatDay(due.expected)}</span>;
 }
 
-/** Payday: assign the plan you made for this pay period in one tap. */
+/** Payday: assign the plan you made for this month in one tap. */
 function PlanBanner({ periodKey, plan, readyToAssign }: { periodKey: string; plan: { total: number; count: number }; readyToAssign: number }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -305,7 +305,7 @@ function PlanBanner({ periodKey, plan, readyToAssign }: { periodKey: string; pla
   });
   return (
     <section className="card pad plan-banner" aria-live="polite">
-      <strong>You planned {formatMilliunits(plan.total)} for this pay period</strong>
+      <strong>You planned {formatMilliunits(plan.total)} for this month</strong>
       <span className="small muted">
         Across {plan.count} {plan.count === 1 ? "category" : "categories"}. Assigning sets each one to its planned amount.
         {plan.total > readyToAssign && readyToAssign >= 0 && ` That's ${formatMilliunits(plan.total - readyToAssign)} more than Ready to Assign has now (has your pay come in?).`}

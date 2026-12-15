@@ -28,19 +28,18 @@ describe("payday on the 10th", () => {
   });
 });
 
-describe("pay period boundaries", () => {
-  it("runs from payday to the day before the next payday", () => {
-    expect(periodByKey("2026-11", cfg)).toEqual({ key: "2026-11", start: "2026-11-10", end: "2026-12-09" });
-    // Next payday is moved back to Friday 8 Jan, so this period ends on the 7th.
-    expect(periodByKey("2026-12", cfg)).toEqual({ key: "2026-12", start: "2026-12-10", end: "2027-01-07" });
+describe("budget months (calendar months, like YNAB)", () => {
+  it("runs from the 1st to the last day of the month", () => {
+    expect(periodByKey("2026-11", cfg)).toEqual({ key: "2026-11", start: "2026-11-01", end: "2026-11-30" });
+    expect(periodByKey("2026-12", cfg)).toEqual({ key: "2026-12", start: "2026-12-01", end: "2026-12-31" });
+    expect(periodByKey("2028-02", cfg).end).toBe("2028-02-29");
   });
 
-  it("finds the period for any date, including the edges", () => {
-    expect(periodFor("2026-12-09", cfg).key).toBe("2026-11");
-    expect(periodFor("2026-12-10", cfg).key).toBe("2026-12");
-    expect(periodFor("2027-01-07", cfg).key).toBe("2026-12");
-    expect(periodFor("2027-01-08", cfg).key).toBe("2027-01");
-    expect(periodFor("2027-01-09", cfg).key).toBe("2027-01");
+  it("finds the month for any date, including the edges", () => {
+    expect(periodFor("2026-11-30", cfg).key).toBe("2026-11");
+    expect(periodFor("2026-12-01", cfg).key).toBe("2026-12");
+    expect(periodFor("2026-12-31", cfg).key).toBe("2026-12");
+    expect(periodFor("2027-01-01", cfg).key).toBe("2027-01");
   });
 
   it("leaves no gaps or overlaps across many years", () => {
@@ -53,12 +52,9 @@ describe("pay period boundaries", () => {
     }
   });
 
-  it("handles a payday that moves back into the previous month", () => {
+  it("works out a payday that moves back into the previous month", () => {
     // Paid on the 1st: 1 Jan 2027 is a bank holiday, so pay arrives Thu 31 Dec 2026.
-    const firstOfMonth = { paydayDay: 1, holidays };
-    expect(paydayFor(2027, 1, firstOfMonth)).toBe("2026-12-31");
-    expect(periodFor("2026-12-31", firstOfMonth).key).toBe("2027-01");
-    expect(periodFor("2026-12-30", firstOfMonth).key).toBe("2026-12");
+    expect(paydayFor(2027, 1, { paydayDay: 1, holidays })).toBe("2026-12-31");
   });
 
   it("clamps a payday after the month's end (31st in February)", () => {

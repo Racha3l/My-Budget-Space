@@ -6,7 +6,7 @@ export function ViewToggle({ view }: { view: "period" | "week" | "bills" | "plan
   );
   return (
     <nav className="segmented view-toggle" aria-label="Budget view">
-      {tab("period", "/budget", "Pay period")}
+      {tab("period", "/budget", "Month")}
       {tab("week", "/budget?view=week", "This week")}
       {tab("bills", "/budget?view=bills", "Bills")}
       {tab("plan", "/budget?view=plan", "Plan")}

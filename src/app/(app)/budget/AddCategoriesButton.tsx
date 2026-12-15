@@ -6,7 +6,7 @@ import type { CategoryHome } from "./BudgetView";
 
 export interface CategoryChoice { id: string; name: string; group: string; home: CategoryHome }
 
-const HOME_NAMES: Record<CategoryHome, string> = { period: "Pay period", week: "This week", bills: "Bills" };
+const HOME_NAMES: Record<CategoryHome, string> = { period: "Month", week: "This week", bills: "Bills" };
 
 /** "+ Add categories" on a tab: lists categories from the other tabs to move here. */
 export function AddCategoriesButton({ home, choices }: { home: CategoryHome; choices: CategoryChoice[] }) {
@@ -44,7 +44,7 @@ export function AddCategoriesButton({ home, choices }: { home: CategoryHome; cho
             <p className="muted small">
               {home === "week"
                 ? "Money assigned to these will count towards your weekly allowance."
-                : home === "bills" ? "These will show on the Bills tab." : "These will show on the Pay period tab."}
+                : home === "bills" ? "These will show on the Bills tab." : "These will show on the Month tab."}
             </p>
             <input type="search" placeholder="Search categories" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search categories" />
             {error && <p className="error-text" role="alert">{error}</p>}

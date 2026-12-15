@@ -7,7 +7,7 @@ import { assignForTargets, clearTarget, deleteCategory, moveCategoryToGroup, mov
 import { availableClass, CategoryNote, type CategoryHome, type CategoryView } from "./BudgetView";
 
 const HOMES: { value: CategoryHome; label: string }[] = [
-  { value: "period", label: "Pay period" },
+  { value: "period", label: "Month" },
   { value: "week", label: "This week" },
   { value: "bills", label: "Bills" },
 ];
@@ -177,7 +177,7 @@ export function CategorySheet(props: {
               <div className="card pad stack target-box">
                 <span>{c.target.label}</span>
                 <span className="small muted">
-                  Needs {formatMilliunits(c.target.needed)} this pay period
+                  Needs {formatMilliunits(c.target.needed)} this month
                   {c.target.met ? " · met ✓" : ` · ${formatMilliunits(c.target.underfunded)} to go`}
                 </span>
                 <div className="inline-form">
@@ -205,7 +205,7 @@ export function CategorySheet(props: {
                 <label className="field">
                   <span>Type</span>
                   <select value={tType} onChange={(e) => setTType(e.target.value as typeof tType)}>
-                    <option value="set_aside">Set aside an amount each pay period</option>
+                    <option value="set_aside">Set aside an amount each month</option>
                     <option value="refill">Refill up to an amount</option>
                     <option value="by_date">Have an amount by a date</option>
                   </select>
@@ -270,7 +270,7 @@ export function CategorySheet(props: {
                 ? "Money assigned here counts towards your weekly allowance."
                 : c.home === "bills"
                   ? "Shown on the Bills tab with what's going out of your Bills account."
-                  : "Shown on the Pay period tab."}
+                  : "Shown on the Month tab."}
             </p>
           </section>
         )}
@@ -307,7 +307,7 @@ export function CategorySheet(props: {
             confirmDelete ? (
               <div className="confirm-box stack">
                 <p className="small">
-                  Delete <strong>{c.name}</strong> for good? Money assigned to it in any pay period goes back to
+                  Delete <strong>{c.name}</strong> for good? Money assigned to it in any month goes back to
                   Ready to Assign, and its transactions become uncategorised. This can&rsquo;t be undone.
                 </p>
                 <div className="inline-form">

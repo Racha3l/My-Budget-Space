@@ -17,7 +17,7 @@ export class YnabError extends Error {
  * The only place the YNAB token is used. Every request is logged to
  * ynab_api_calls so the app can count its usage against the hourly limit.
  */
-async function ynabFetch<T>(method: "GET" | "PATCH", path: string, body?: unknown): Promise<T> {
+async function ynabFetch<T>(method: "GET" | "PATCH" | "POST", path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${serverEnv.ynabApiBase}${path}`, {
     method,
     headers: {
@@ -118,5 +118,61 @@ export function updateYnabTransactions(budgetId: string, patches: YnabTransactio
     "PATCH",
     `/budgets/${encodeURIComponent(budgetId)}/transactions`,
     { transactions },
+  );
+}
+
+// ---- Budget write-back: YNAB is in charge of assigned money and categories.
+
+const plan = (budgetId: string) => `/plans/${encodeURIComponent(budgetId)}`;
+
+export interface YnabSavedMonthCategory {
+  id: string;
+  budgeted: number;
+  activity: number;
+  balance: number;
+}
+
+/** Sets how much is assigned to a category in a month ("2026-12"). */
+export function setYnabBudgeted(budgetId: string, month: string, categoryId: string, budgeted: number) {
+  return ynabFetch<{ data: { category: YnabSavedMonthCategory; server_knowledge: number } }>(
+    "PATCH",
+    `${plan(budgetId)}/months/${month}-01/categories/${encodeURIComponent(categoryId)}`,
+    { category: { budgeted } },
+  );
+}
+
+export function createYnabCategoryGroup(budgetId: string, name: string) {
+  return ynabFetch<{ data: { category_group: { id: string; name: string } } }>(
+    "POST",
+    `${plan(budgetId)}/category_groups`,
+    { category_group: { name } },
+  );
+}
+
+export function renameYnabCategoryGroup(budgetId: string, groupId: string, name: string) {
+  return ynabFetch<{ data: { category_group: { id: string; name: string } } }>(
+    "PATCH",
+    `${plan(budgetId)}/category_groups/${encodeURIComponent(groupId)}`,
+    { category_group: { name } },
+  );
+}
+
+export function createYnabCategory(budgetId: string, groupId: string, name: string) {
+  return ynabFetch<{ data: { category: { id: string; name: string; category_group_id: string } } }>(
+    "POST",
+    `${plan(budgetId)}/categories`,
+    { category: { name, category_group_id: groupId } },
+  );
+}
+
+export function updateYnabCategory(
+  budgetId: string,
+  categoryId: string,
+  change: { name?: string; category_group_id?: string },
+) {
+  return ynabFetch<{ data: { category: { id: string; name: string; category_group_id: string } } }>(
+    "PATCH",
+    `${plan(budgetId)}/categories/${encodeURIComponent(categoryId)}`,
+    { category: change },
   );
 }

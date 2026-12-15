@@ -68,6 +68,25 @@ export interface YnabSubTransaction {
   deleted: boolean;
 }
 
+export interface YnabMonthCategory {
+  id: string;
+  budgeted: number;
+  activity: number;
+  balance: number;
+  deleted: boolean;
+}
+
+/** One budget month ("2026-12-01"): Ready to Assign and each category's figures. */
+export interface YnabMonth {
+  month: string;
+  income: number;
+  budgeted: number;
+  activity: number;
+  to_be_budgeted: number;
+  deleted: boolean;
+  categories?: YnabMonthCategory[];
+}
+
 export interface YnabBudgetDetail {
   id: string;
   name: string;
@@ -77,6 +96,7 @@ export interface YnabBudgetDetail {
   categories?: YnabCategory[];
   transactions?: YnabTransactionSummary[];
   subtransactions?: YnabSubTransaction[];
+  months?: YnabMonth[];
 }
 
 export interface YnabBudgetDetailResponse {

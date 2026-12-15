@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadBudget } from "@/lib/budget/load";
 import { loadPeriodWeeks } from "./load";
 
-/** What happened in a pay period: spent, left, and weeks kept within budget. */
+/** What happened in a month: spent, left, and weeks kept within budget. */
 export async function loadPeriodSummary(db: SupabaseClient, periodKey: string) {
   const [{ budget, period, ctx }, weeks] = await Promise.all([
     loadBudget(db, periodKey),

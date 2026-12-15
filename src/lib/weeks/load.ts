@@ -11,7 +11,7 @@ export type WeekSetupNeeded = { ready: false; missing: ("weekday" | "spending-ac
 
 export interface PeriodWeeks {
   period: PayPeriod;
-  /** Total assigned to weekly-spending categories this pay period. */
+  /** Total assigned to weekly-spending categories this month. */
   spendingMoney: number;
   allowance: number;
   standingOrderDays: IsoDate[];
@@ -42,7 +42,7 @@ interface Loaded {
 
 /**
  * Works out every week from the budget start up to `untilDate`: allowance
- * from that pay period's weekly-spending money, spending from the Spending
+ * from that month's weekly-spending money, spending from the Spending
  * account and the credit card, and the rollover between weeks.
  */
 async function loadWeeks(db: SupabaseClient, untilDate: IsoDate): Promise<Loaded | WeekSetupNeeded> {
@@ -61,7 +61,7 @@ async function loadWeeks(db: SupabaseClient, untilDate: IsoDate): Promise<Loaded
   const firstWeek = weekFor(startDate, startDay).start;
   const lastWeek = weekFor(untilDate, startDay).start;
 
-  // Weekly-spending money assigned per pay period.
+  // Weekly-spending money assigned per month.
   const lastKey = periodFor(lastWeek, payConfig).key;
   const keys = keysBetween(ctx.startKey, compareKeys(lastKey, ctx.startKey) < 0 ? ctx.startKey : lastKey);
   const { data: assignments } = await db
@@ -125,7 +125,7 @@ async function loadWeeks(db: SupabaseClient, untilDate: IsoDate): Promise<Loaded
 
   const weeks: { start: IsoDate; base: number; spent: number }[] = [];
   for (let w = firstWeek; w <= lastWeek; w = addDays(w, 7)) {
-    // A week's allowance comes from the pay period its standing order is in.
+    // A week's allowance comes from the month its standing order is in.
     const key = periodFor(w, payConfig).key;
     weeks.push({ start: w, base: compareKeys(key, ctx.startKey) < 0 ? 0 : baseByPeriod.get(key) ?? 0, spent: spentByWeek.get(w) ?? 0 });
   }
@@ -177,7 +177,7 @@ export async function loadWeek(db: SupabaseClient, requestedStart?: string): Pro
   };
 }
 
-/** Weeks of one pay period, for the payday summary. */
+/** Weeks of one month, for the payday summary. */
 export async function loadPeriodWeeks(db: SupabaseClient, periodKey: string): Promise<PeriodWeeks | WeekSetupNeeded> {
   const ctx = await getBudgetContext(db);
   const period = periodByKey(periodKey, ctx.payConfig);

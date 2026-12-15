@@ -5,7 +5,7 @@ import { pace, runWeeks, standingOrderDays, weekFor, weeklyAllowance } from "@/l
 import { findStandingOrderPairs } from "@/lib/weeks/standing-order";
 
 const cfg = { paydayDay: 10, holidays: buildHolidaySet(2020, 2035) };
-const FRIDAY = 5, THURSDAY = 4, MONDAY = 1;
+const FRIDAY = 5, THURSDAY = 4, MONDAY = 1, SATURDAY = 6;
 
 describe("week boundaries", () => {
   it("starts on the standing-order day and lasts 7 days", () => {
@@ -26,17 +26,22 @@ describe("week boundaries", () => {
   });
 });
 
-describe("standing-order days per pay period", () => {
-  it("counts 4 Fridays in 10 Dec 2026 – 7 Jan 2027", () => {
+describe("standing-order days per month", () => {
+  it("counts 4 Fridays in December 2026", () => {
     expect(standingOrderDays(periodByKey("2026-12", cfg), FRIDAY))
-      .toEqual(["2026-12-11", "2026-12-18", "2026-12-25", "2027-01-01"]);
+      .toEqual(["2026-12-04", "2026-12-11", "2026-12-18", "2026-12-25"]);
   });
-  it("finds 5-week periods (5 Thursdays in the same period)", () => {
+  it("finds 5-week months (5 Thursdays in December 2026)", () => {
     const days = standingOrderDays(periodByKey("2026-12", cfg), THURSDAY);
-    expect(days).toEqual(["2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31", "2027-01-07"]);
+    expect(days).toEqual(["2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31"]);
   });
-  it("includes a standing-order day that falls on payday and on the last day", () => {
-    const p = periodByKey("2026-12", cfg);
+  it("includes a standing-order day on the first and on the last day", () => {
+    const p = periodByKey("2026-10", cfg); // Thu 1 Oct – Sat 31 Oct 2026
+    expect(standingOrderDays(p, SATURDAY).at(-1)).toBe(p.end);
+    expect(standingOrderDays(p, THURSDAY)[0]).toBe(p.start);
+  });
+  it("works for a pay period that isn't a calendar month", () => {
+    const p = { key: "2026-12", start: "2026-12-10", end: "2027-01-07" };
     const days = standingOrderDays(p, THURSDAY);
     expect(days[0]).toBe(p.start);
     expect(days.at(-1)).toBe(p.end);
@@ -142,8 +147,8 @@ describe("Monday standing order", () => {
     ], "bills", "spend");
     expect(ids.size).toBe(2);
   });
-  it("10 Dec 2026 – 7 Jan 2027 has 4 Mondays", () => {
+  it("December 2026 has 4 Mondays", () => {
     expect(standingOrderDays(periodByKey("2026-12", cfg), MONDAY))
-      .toEqual(["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]);
+      .toEqual(["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
   });
 });

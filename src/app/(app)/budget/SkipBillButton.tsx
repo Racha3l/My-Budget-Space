@@ -21,7 +21,7 @@ export function SkipBillButton(props: { period: string; billKey: string; label: 
         className="btn btn-small"
         disabled={pending}
         onClick={run}
-        aria-label={props.skipped ? `Put ${props.label} back` : `Skip ${props.label} this pay period`}
+        aria-label={props.skipped ? `Put ${props.label} back` : `Skip ${props.label} this month`}
       >
         {pending ? "…" : props.skipped ? "Undo" : "Skip"}
       </button>

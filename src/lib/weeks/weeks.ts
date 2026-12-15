@@ -2,9 +2,9 @@ import { addDays, daysBetween, weekday, type IsoDate } from "@/lib/dates/iso";
 import type { PayPeriod } from "@/lib/dates/pay-period";
 
 /**
- * Weeks start on the standing-order day. A week belongs to the pay period
+ * Weeks start on the standing-order day. A week belongs to the month
  * that contains its first day (the day the standing order goes out), so a
- * pay period's weeks are exactly its standing-order days.
+ * month's weeks are exactly its standing-order days.
  */
 export interface Week {
   start: IsoDate;
@@ -19,7 +19,7 @@ export function weekFor(date: IsoDate, startDay: number): Week {
   return { start, end: addDays(start, 6) };
 }
 
-/** Standing-order days in a pay period, i.e. the starts of its weeks. */
+/** Standing-order days in a month, i.e. the starts of its weeks. */
 export function standingOrderDays(period: PayPeriod, startDay: number): IsoDate[] {
   const days: IsoDate[] = [];
   let d = addDays(period.start, (startDay - weekday(period.start) + 7) % 7);
@@ -29,14 +29,14 @@ export function standingOrderDays(period: PayPeriod, startDay: number): IsoDate[
 
 /**
  * Weekly allowance from the money assigned to weekly-spending categories in
- * a pay period: monthly × 12 / 52, rounded to the penny.
+ * a month: monthly × 12 / 52, rounded to the penny.
  */
 export function weeklyAllowance(spendingAssigned: number): number {
   return Math.round((spendingAssigned * 12) / 52 / 10) * 10;
 }
 
 export interface WeekResult extends Week {
-  /** This week's share of its pay period's spending money. */
+  /** This week's share of its month's spending money. */
   base: number;
   /** Left over (or overspent, if negative) from the week before. */
   carried: number;

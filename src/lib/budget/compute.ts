@@ -1,5 +1,5 @@
 /**
- * YNAB-style envelope maths, per pay period. Pure: no I/O, easy to test.
+ * YNAB-style envelope maths, per month. Pure: no I/O, easy to test.
  *
  * For each category and period:
  *   available = carried + assigned + activity

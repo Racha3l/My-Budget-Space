@@ -10,9 +10,9 @@ export interface PlanRow {
   id: string;
   name: string;
   planned: number;
-  /** What the category's target will need that pay period, if it has one. */
+  /** What the category's target will need that month, if it has one. */
   targetNeeded: number | null;
-  /** Assigned this pay period, for comparison. */
+  /** Assigned this month, for comparison. */
   assignedNow: number;
 }
 export interface PlanSection { title: string; groups: { name: string; rows: PlanRow[] }[] }
@@ -69,14 +69,14 @@ export function PlanView(props: {
     <>
       <header className="page-header period-nav">
         {period.prevKey
-          ? <Link href={`/budget?view=plan&p=${period.prevKey}`} className="icon-btn" aria-label="Previous pay period">‹</Link>
+          ? <Link href={`/budget?view=plan&p=${period.prevKey}`} className="icon-btn" aria-label="Previous month">‹</Link>
           : <span className="icon-btn disabled" aria-hidden>‹</span>}
         <div className="period-title">
           <h1>{period.label}</h1>
-          <span className="muted small">{period.isCurrent ? "This pay period" : period.isNext ? "Next pay period" : "A future pay period"} · planning</span>
+          <span className="muted small">{period.isCurrent ? "This month" : period.isNext ? "Next month" : "A future month"} · planning</span>
         </div>
         {period.nextKey
-          ? <Link href={`/budget?view=plan&p=${period.nextKey}`} className="icon-btn" aria-label="Next pay period">›</Link>
+          ? <Link href={`/budget?view=plan&p=${period.nextKey}`} className="icon-btn" aria-label="Next month">›</Link>
           : <span className="icon-btn disabled" aria-hidden>›</span>}
       </header>
 
@@ -91,7 +91,7 @@ export function PlanView(props: {
           </span>
         </label>
         {income === null && props.usualIncome > 0 && (
-          <p className="muted small">Filled in from this pay period&rsquo;s income. Change it if your pay will be different.</p>
+          <p className="muted small">Filled in from this month&rsquo;s income. Change it if your pay will be different.</p>
         )}
         <dl className="stats">
           <div><dt>Planned</dt><dd>{formatMilliunits(plannedTotal)}</dd></div>
@@ -101,7 +101,7 @@ export function PlanView(props: {
         {left < 0 && <p className="error-text small" role="alert">You&rsquo;ve planned {formatMilliunits(-left)} more than you expect to be paid.</p>}
         <div className="tools-row wrap">
           <button type="button" className="btn btn-small" disabled={pending} onClick={() => run(() => fillPlan(period.key, "targets"))}>Fill from targets</button>
-          <button type="button" className="btn btn-small" disabled={pending} onClick={() => run(() => fillPlan(period.key, "current"))}>Copy this pay period</button>
+          <button type="button" className="btn btn-small" disabled={pending} onClick={() => run(() => fillPlan(period.key, "current"))}>Copy this month</button>
           {plannedTotal > 0 && (
             <button type="button" className="btn btn-small btn-ghost" disabled={pending} onClick={() => run(() => clearPlan(period.key))}>Clear</button>
           )}
@@ -111,7 +111,7 @@ export function PlanView(props: {
       </section>
 
       <p className="muted small scope-note">
-        A plan doesn&rsquo;t move any money yet. When this pay period starts, the Pay period tab offers to assign
+        A plan doesn&rsquo;t move any money yet. When this month starts, the Month tab offers to assign
         everything as planned in one tap.
       </p>
 
@@ -138,7 +138,7 @@ function PlanRowItem({ row, value, onSave }: { row: PlanRow; value: number; onSa
   const [text, setText] = useState(value ? milliunitsToInput(value) : "");
   const hint = row.targetNeeded !== null
     ? `Target needs ${formatMilliunits(row.targetNeeded)}`
-    : row.assignedNow ? `${formatMilliunits(row.assignedNow)} this pay period` : null;
+    : row.assignedNow ? `${formatMilliunits(row.assignedNow)} this month` : null;
   return (
     <li className="row-link plan-row">
       <span className="stack-tight">

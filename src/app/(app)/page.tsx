@@ -26,7 +26,7 @@ export default async function HomePage() {
   const daysLeft = daysBetween(ctx.today, period.end) + 1;
 
   const week = await loadWeek(supabase);
-  // Payday summary: shown for the first week of a new pay period.
+  // Last month's summary: shown for the first week of a new month.
   const prevKey = shiftKey(period.key, -1);
   const showSummary = daysBetween(period.start, ctx.today) < 7 && compareKeys(prevKey, ctx.startKey) >= 0;
   const summary = showSummary ? await loadPeriodSummary(supabase, prevKey) : null;
@@ -69,7 +69,7 @@ export default async function HomePage() {
       {summary && (
         <Link href={`/budget/summary?p=${prevKey}`} className="card weekly-card">
           <span className="muted small">
-            Payday! Last pay period ({formatShort(summary.period.start)} – {formatShort(summary.period.end)})
+            New month! Last month ({formatShort(summary.period.start)} – {formatShort(summary.period.end)})
           </span>
           <strong>
             Spent {formatMilliunits(summary.spent)} · {formatMilliunits(summary.left)} left
@@ -82,7 +82,7 @@ export default async function HomePage() {
 
       <Link href="/budget" className="card hero">
         <span className="muted small">
-          Pay period {formatShort(period.start)} – {formatShort(period.end)} · {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+          Month {formatShort(period.start)} – {formatShort(period.end)} · {daysLeft} {daysLeft === 1 ? "day" : "days"} left
         </span>
         <span className="hero-amount"><Money value={budget.readyToAssign} colour /></span>
         <span className="muted small">
@@ -103,7 +103,7 @@ export default async function HomePage() {
       )}
       {uncategorised.count > 0 && (
         <Link href="/accounts/all?filter=uncategorised" className="card notice">
-          <strong>{uncategorised.count} uncategorised</strong> this pay period →
+          <strong>{uncategorised.count} uncategorised</strong> this month →
         </Link>
       )}
 

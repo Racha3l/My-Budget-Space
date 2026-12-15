@@ -1,14 +1,14 @@
 import { addDays, daysInMonth, makeIso, weekday, type IsoDate } from "./iso";
 
 /**
- * A pay period runs from payday to the day before the next payday.
- * It is named after the month of its (nominal) payday: "2026-12" is the
- * period that starts on the December payday.
+ * The budget runs by calendar month, like YNAB (which is in charge of the
+ * budget): "2026-12" is 1–31 December. Payday is still worked out for the
+ * Plan tab and the bills timeline.
  */
 export interface PayPeriod {
   key: string; // "YYYY-MM"
-  start: IsoDate; // payday (adjusted)
-  end: IsoDate; // day before next payday
+  start: IsoDate; // first of the month
+  end: IsoDate; // last of the month
 }
 
 export interface PayConfig {
@@ -50,26 +50,16 @@ export function compareKeys(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function periodByKey(key: string, cfg: PayConfig): PayPeriod {
+export function periodByKey(key: string, cfg?: PayConfig): PayPeriod {
+  void cfg; // months don't depend on payday
   const { year, month } = parseKey(key);
-  const next = parseKey(shiftKey(key, 1));
-  return {
-    key,
-    start: paydayFor(year, month, cfg),
-    end: addDays(paydayFor(next.year, next.month, cfg), -1),
-  };
+  return { key, start: makeIso(year, month, 1), end: makeIso(year, month, daysInMonth(year, month)) };
 }
 
-/** The pay period containing a date. */
-export function periodFor(date: IsoDate, cfg: PayConfig): PayPeriod {
-  const key = date.slice(0, 7);
-  // Usually the period named after this month or the one before; an early
-  // payday (moved back over a month boundary) can make it the next one.
-  for (const k of [shiftKey(key, 1), key, shiftKey(key, -1)]) {
-    const p = periodByKey(k, cfg);
-    if (p.start <= date && date <= p.end) return p;
-  }
-  throw new Error(`No pay period found for ${date}`);
+/** The budget month containing a date. */
+export function periodFor(date: IsoDate, cfg?: PayConfig): PayPeriod {
+  void cfg;
+  return periodByKey(date.slice(0, 7));
 }
 
 /** Period keys from `from` to `to`, inclusive. */

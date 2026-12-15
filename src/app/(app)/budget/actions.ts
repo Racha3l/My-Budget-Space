@@ -10,6 +10,9 @@ import { targetStatuses } from "@/lib/budget/target-status";
 import { importCategoriesFromYnab } from "@/lib/budget/import";
 import { RTA } from "@/lib/budget/categories";
 import { startsInBills } from "@/lib/budget/homes";
+import {
+  addCategoryEverywhere, addGroupEverywhere, moveCategoryInYnab, renameEverywhere, setAssignedEverywhere, ynabFailure,
+} from "@/lib/budget/ynab-write";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -31,11 +34,9 @@ async function getAssigned(period: string, categoryId: string) {
   return Number(data?.amount ?? 0);
 }
 
+/** Assigned money lives in YNAB: this changes it there and here. */
 async function putAssigned(period: string, categoryId: string, amount: number) {
-  const { error } = await createAdminClient()
-    .from("assignments")
-    .upsert({ period_key: period, category_id: categoryId, amount, updated_at: new Date().toISOString() });
-  if (error) throw new Error(error.message);
+  await setAssignedEverywhere(createAdminClient(), period, categoryId, amount);
 }
 
 /** Sets how much is assigned to a category this period. */
@@ -46,7 +47,11 @@ export async function setAssigned(period: string, categoryId: string, amountText
   }
   const amount = parsePoundsInput(amountText);
   if (amount === null) return { ok: false, error: "Enter an amount, like 25 or 25.50." };
-  await putAssigned(period, categoryId, amount);
+  try {
+    await putAssigned(period, categoryId, amount);
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
   return done();
 }
 
@@ -69,8 +74,12 @@ export async function moveMoney(
   const amount = parsePoundsInput(amountText);
   if (amount === null || amount <= 0) return { ok: false, error: "Enter an amount above zero." };
 
-  if (from !== RTA) await putAssigned(period, from, (await getAssigned(period, from)) - amount);
-  if (to !== RTA) await putAssigned(period, to, (await getAssigned(period, to)) + amount);
+  try {
+    if (from !== RTA) await putAssigned(period, from, (await getAssigned(period, from)) - amount);
+    if (to !== RTA) await putAssigned(period, to, (await getAssigned(period, to)) + amount);
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
   return done();
 }
 
@@ -96,8 +105,12 @@ export async function addGroup(nameText: string): Promise<ActionResult> {
   if (!n.success) return { ok: false, error: "Enter a name." };
   const db = createAdminClient();
   const { data } = await db.from("category_groups").select("sort_order").order("sort_order", { ascending: false }).limit(1);
-  const { error } = await db.from("category_groups").insert({ name: n.data, sort_order: (data?.[0]?.sort_order ?? -1) + 1 });
-  return error ? { ok: false, error: error.message } : done();
+  try {
+    await addGroupEverywhere(db, n.data, (data?.[0]?.sort_order ?? -1) + 1);
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
+  return done();
 }
 
 export async function addCategory(groupId: string, nameText: string): Promise<ActionResult> {
@@ -109,23 +122,28 @@ export async function addCategory(groupId: string, nameText: string): Promise<Ac
     db.from("categories").select("sort_order").eq("group_id", groupId).order("sort_order", { ascending: false }).limit(1),
     db.from("category_groups").select("name").eq("id", groupId).maybeSingle(),
   ]);
-  const { error } = await db.from("categories").insert({
-    group_id: groupId,
-    name: n.data,
-    sort_order: (data?.[0]?.sort_order ?? -1) + 1,
-    // Subscriptions go in Bills automatically.
-    bills: startsInBills((group?.name as string | undefined) ?? ""),
-  });
-  return error ? { ok: false, error: error.message } : done();
+  try {
+    await addCategoryEverywhere(db, groupId, n.data, {
+      sort_order: (data?.[0]?.sort_order ?? -1) + 1,
+      // Subscriptions go in Bills automatically.
+      bills: startsInBills((group?.name as string | undefined) ?? ""),
+    });
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
+  return done();
 }
 
 export async function renameItem(kind: "group" | "category", id: string, nameText: string): Promise<ActionResult> {
   await requireUser();
   const n = name.safeParse(nameText);
   if (!n.success || !uuid.safeParse(id).success) return { ok: false, error: "Enter a name." };
-  const { error } = await createAdminClient()
-    .from(kind === "group" ? "category_groups" : "categories").update({ name: n.data }).eq("id", id);
-  return error ? { ok: false, error: error.message } : done();
+  try {
+    await renameEverywhere(createAdminClient(), kind, id, n.data);
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
+  return done();
 }
 
 /** Moves a category into another group (at the bottom of it). Card payment categories stay put. */
@@ -141,6 +159,11 @@ export async function moveCategoryToGroup(categoryId: string, groupId: string): 
   if (!cat || !group) return { ok: false, error: "That category or group no longer exists." };
   if (cat.credit_card_account_id) return { ok: false, error: "Credit card payment categories stay in their own group." };
   if (cat.group_id === groupId) return { ok: true };
+  try {
+    await moveCategoryInYnab(db, categoryId, groupId);
+  } catch (e) {
+    return { ok: false, error: ynabFailure(e) };
+  }
   const { error } = await db.from("categories")
     .update({ group_id: groupId, sort_order: (last?.[0]?.sort_order ?? -1) + 1 }).eq("id", categoryId);
   return error ? { ok: false, error: error.message } : done();
@@ -163,9 +186,16 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
   await requireUser();
   if (!uuid.safeParse(id).success) return { ok: false, error: "Not found." };
   const db = createAdminClient();
-  const { data: cat } = await db.from("categories").select("name, credit_card_account_id").eq("id", id).maybeSingle();
+  const { data: cat } = await db.from("categories").select("name, credit_card_account_id, ynab_category_id").eq("id", id).maybeSingle();
   if (!cat) return { ok: false, error: "Not found." };
   if (cat.credit_card_account_id) return { ok: false, error: "Credit card payment categories can't be deleted. Hide it instead." };
+  if (cat.ynab_category_id) {
+    // YNAB doesn't let apps delete categories.
+    return {
+      ok: false,
+      error: "Delete this category in YNAB (it chooses where its money goes). It'll disappear here on the next sync. Or hide it here.",
+    };
+  }
   const { error } = await db.from("categories").delete().eq("id", id);
   if (error) return { ok: false, error: "Couldn't delete it. Try again." };
   return done(`Deleted ${cat.name}`);
@@ -202,7 +232,7 @@ export async function setWeekly(kind: "group" | "category", id: string, weekly: 
   return error ? { ok: false, error: error.message } : done();
 }
 
-/** Moves a category to the Pay period, This week or Bills view. */
+/** Moves a category to the Month, This week or Bills view. */
 export async function setCategoryHome(categoryId: string, home: "period" | "week" | "bills"): Promise<ActionResult> {
   await requireUser();
   if (!uuid.safeParse(categoryId).success || !["period", "week", "bills"].includes(home)) {
@@ -212,14 +242,14 @@ export async function setCategoryHome(categoryId: string, home: "period" | "week
   const { data: cat } = await db.from("categories").select("credit_card_account_id").eq("id", categoryId).maybeSingle();
   if (!cat) return { ok: false, error: "Not found." };
   if (cat.credit_card_account_id && home !== "period") {
-    return { ok: false, error: "Credit card payment categories stay in Pay period." };
+    return { ok: false, error: "Credit card payment categories stay in Month." };
   }
   const { error } = await db
     .from("categories")
     .update({ weekly: home === "week", bills: home === "bills" })
     .eq("id", categoryId);
   if (error) return { ok: false, error: "Couldn't move it. Try again." };
-  const where = home === "week" ? "This week" : home === "bills" ? "Bills" : "Pay period";
+  const where = home === "week" ? "This week" : home === "bills" ? "Bills" : "Month";
   return done(`Moved to ${where}`);
 }
 
@@ -307,7 +337,12 @@ export async function assignForTargets(period: string, onlyCategoryId?: string):
     const s = statuses.get(c.id);
     if (!s || s.underfunded === 0 || money === 0) continue;
     const amount = Math.min(s.underfunded, money);
-    await putAssigned(period, c.id, (loaded.budget.categories.get(c.id)?.assigned ?? 0) + amount);
+    try {
+      await putAssigned(period, c.id, (loaded.budget.categories.get(c.id)?.assigned ?? 0) + amount);
+    } catch (e) {
+      if (total === 0) return { ok: false, error: ynabFailure(e) };
+      return done(`Assigned ${formatMilliunits(total)} to targets, then YNAB stopped: ${e instanceof Error ? e.message : e}`);
+    }
     money -= amount;
     total += amount;
   }

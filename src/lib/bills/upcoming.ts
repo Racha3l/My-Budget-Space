@@ -1,9 +1,9 @@
 /**
  * Pure logic for the Bills view: what has gone out of the Bills account this
- * pay period, and what's still to come (tested in tests/bills.test.ts).
+ * month, and what's still to come (tested in tests/bills.test.ts).
  *
  * "Still to come" is a prediction from history, for anything that went out in
- * at least 2 of the last 3 pay periods (or the only one there is):
+ * at least 2 of the last 3 months (or the only one there is):
  * - a bill (paid once or twice a period) that hasn't gone out yet this period
  *   is expected on the same day relative to payday, for last time's amount;
  * - regular spending (3+ payments a period, e.g. a shop or travel) is expected
@@ -52,8 +52,8 @@ export interface Upcoming {
 export const REGULAR_FROM = 3;
 
 /**
- * @param current  this pay period, with what has gone out so far
- * @param history  earlier pay periods, most recent first (up to 3 are used)
+ * @param current  this month, with what has gone out so far
+ * @param history  earlier months, most recent first (up to 3 are used)
  * @param today    only items expected on or after the period start are listed;
  *                 for a period that has ended, nothing is still to come
  */
@@ -120,7 +120,7 @@ export interface BillRule {
 }
 
 /**
- * The date in a pay period that falls on a day of the month, e.g. the 15th.
+ * The date in a month that falls on a day of the month, e.g. the 15th.
  * Days before the period starts mean next month's; days past the end of a
  * short month use its last day; dates past the period end use the end.
  */
@@ -138,7 +138,7 @@ export function dateForDayOfMonth(period: { start: IsoDate; end: IsoDate }, day:
 /**
  * Applies your changes to the predictions: hides "Not a bill" items, uses your
  * name, amount and day, and adds the bills you entered yourself (shown until
- * their day has passed in the current pay period).
+ * their day has passed in the current month).
  */
 export function applyBillRules(
   predicted: Upcoming[],

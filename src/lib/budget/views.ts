@@ -12,7 +12,7 @@ export function homeOf(c: Pick<AppCategory, "weekly" | "bills">): CategoryHome {
 }
 
 /**
- * Loads a pay period's budget and turns every visible category into the rows
+ * Loads a month's budget and turns every visible category into the rows
  * the budget screens show (grouped, with targets and card balances).
  */
 export async function loadBudgetViews(db: SupabaseClient, periodKey?: string) {
@@ -39,7 +39,7 @@ export async function loadBudgetViews(db: SupabaseClient, periodKey?: string) {
             ...cp,
             home: homeOf(c),
             dueDay: c.due_day,
-            // Credit card payment categories stay in the pay period view.
+            // Credit card payment categories stay in the month view.
             movable: !c.credit_card_account_id,
             target: targets.get(c.id) ?? null,
             targetSettings: c.target_type

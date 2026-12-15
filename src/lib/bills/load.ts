@@ -14,14 +14,14 @@ type Row = {
   transfer_account_id: string | null;
 };
 
-/** Everything the Bills view needs for one pay period. */
+/** Everything the Bills view needs for one month. */
 export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   const ctx = await getBudgetContext(db);
   const { settings, payConfig, categories, today } = ctx;
   const billsId = settings.bills_account_id;
   if (!billsId) return { ready: false as const };
 
-  // Any past pay period, this one, or next one (a forecast).
+  // Any past month, this one, or next one (a forecast).
   const nextKey = shiftKey(ctx.current.key, 1);
   let key = requestedKey && /^\d{4}-\d{2}$/.test(requestedKey) ? requestedKey : ctx.current.key;
   if (compareKeys(key, nextKey) > 0) key = nextKey;
@@ -119,7 +119,7 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   const ruleByKey = new Map(rules.map((r) => [r.key, r]));
   const withRules = applyBillRules(predicted, rules, period, today);
 
-  // Bills you said you won't pay this pay period.
+  // Bills you said you won't pay this month.
   const skipRows = skipRes.data ?? [];
   const skippedKeys = new Set(skipRows.map((r) => r.bill_key as string));
   const upcoming = withRules

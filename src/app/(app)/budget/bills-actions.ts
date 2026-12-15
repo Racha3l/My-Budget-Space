@@ -13,7 +13,7 @@ const input = z.object({
   label: z.string().max(200),
 });
 
-/** Leaves a bill out of "Still to come" for one pay period. */
+/** Leaves a bill out of "Still to come" for one month. */
 export async function skipBill(period: string, key: string, label: string): Promise<ActionResult> {
   await requireUser();
   const p = input.safeParse({ period, key, label });
@@ -81,7 +81,7 @@ export async function saveBill(key: string, fields: { label: string; amount: str
   return error ? fail("Couldn't save that. Try again.") : saved("Saved");
 }
 
-/** Adds a bill the app can't predict; it's expected every pay period on that day. */
+/** Adds a bill the app can't predict; it's expected every month on that day. */
 export async function addBill(fields: { label: string; amount: string; day: string }): Promise<ActionResult> {
   await requireUser();
   const f = readBillFields(fields);
@@ -93,7 +93,7 @@ export async function addBill(fields: { label: string; amount: string; day: stri
   return error ? fail("Couldn't save that. Try again.") : saved("Bill added");
 }
 
-/** "Not a bill": leaves it out of Bills every pay period (or puts it back). */
+/** "Not a bill": leaves it out of Bills every month (or puts it back). */
 export async function setNotABill(key: string, hidden: boolean): Promise<ActionResult> {
   await requireUser();
   if (!billKey.safeParse(key).success) return fail();

@@ -5,6 +5,7 @@ import { getBudgetDelta, YnabError } from "./client";
 import { mapBudgetDelta } from "./map";
 import { decideSync } from "./rate-limit";
 import { applyPayeeRules } from "@/lib/payee-rules/apply";
+import { mirrorCategories, mirrorMonths } from "./mirror";
 
 export type SyncResult =
   | { status: "synced"; changed: number; serverKnowledge: number }
@@ -59,12 +60,33 @@ export async function syncFromYnab({ force = false } = {}): Promise<SyncResult> 
     const res = await getBudgetDelta(budgetKey, state?.server_knowledge ?? null);
     const rows = mapBudgetDelta(res.data.budget, now.toISOString());
 
+    // YNAB is in charge of categories: match the app's to them first. This
+    // needs what we knew about them before this sync.
+    const budget = res.data.budget;
+    const { data: known } = await db.from("ynab_categories").select("id,hidden,group_name");
+    const { data: settings } = await db.from("settings").select("rta_ynab_category_id").eq("id", 1).maybeSingle();
+
     // Order matters a little for readers: reference data before transactions.
     await upsertAll("accounts", rows.accounts);
     await upsertAll("payees", rows.payees);
+    // A problem matching categories mustn't lose the sync: it's reported instead.
+    let mirrorError: string | null = null;
+    const note = (e: unknown) => {
+      mirrorError ??= `Synced, but couldn't match the app to YNAB: ${e instanceof Error ? e.message : e}`;
+      console.error(mirrorError);
+    };
+    await mirrorCategories(
+      db,
+      budget.category_groups ?? [],
+      budget.categories ?? [],
+      new Map((known ?? []).map((k) => [k.id as string, { hidden: k.hidden as boolean, group_name: k.group_name as string | null }])),
+      (settings?.rta_ynab_category_id as string | null) ?? null,
+    ).catch(note);
     await upsertAll("ynab_categories", rows.categories);
     await upsertAll("transactions", rows.transactions);
     await upsertAll("subtransactions", rows.subtransactions);
+    // YNAB's Ready to Assign and each category's assigned/available by month.
+    await mirrorMonths(db, rows.months, rows.monthCategories).catch(note);
 
     // Your payee rules: put new imports from those payees in your category.
     // A failure here mustn't lose the sync, so it's only logged.
@@ -81,7 +103,7 @@ export async function syncFromYnab({ force = false } = {}): Promise<SyncResult> 
       server_knowledge: res.data.server_knowledge,
       last_synced_at: now.toISOString(),
       last_attempt_at: now.toISOString(),
-      last_error: null,
+      last_error: mirrorError,
     });
 
     // Keep the call log small: a day is plenty.

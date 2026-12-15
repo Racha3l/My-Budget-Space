@@ -11,14 +11,14 @@ export interface CategoryTarget extends TargetStatus {
 
 export function describeTarget(c: AppCategory): string {
   const amount = formatMilliunits(c.target_amount ?? 0);
-  if (c.target_type === "set_aside") return `Set aside ${amount} each pay period`;
+  if (c.target_type === "set_aside") return `Set aside ${amount} each month`;
   if (c.target_type === "refill") return `Refill up to ${amount}`;
   const d = c.target_date ? parseIso(c.target_date) : null;
   const when = d ? `${formatShort(c.target_date!)} ${d.getUTCFullYear()}` : "";
   return `Have ${amount} by ${when}`;
 }
 
-/** Target status for every category with a target, for one pay period. */
+/** Target status for every category with a target, for one month. */
 export function targetStatuses(
   categories: AppCategory[],
   budget: PeriodBudget,

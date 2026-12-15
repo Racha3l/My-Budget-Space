@@ -12,7 +12,7 @@ export function CategorySection(props: {
   all: CategoryView[];
   periodKey: string;
   readyToAssign: number;
-  /** Adds a Remove button that moves the category back to Pay period. */
+  /** Adds a Remove button that moves the category back to Month. */
   removeFromBills?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
