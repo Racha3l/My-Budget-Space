@@ -57,7 +57,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
   // paid, it's done (anything left over is yours to use).
   const billCats = billGroups.flatMap((g) => g.categories).map((c) => ({
     id: c.id, name: c.name, assigned: c.assigned,
-    paid: Boolean(c.due?.paidOn) || c.activity < 0,
+    paidSoFar: Math.max(0, -c.activity),
     expected: c.due && !c.due.noSetDay ? c.due.expected : null,
     noSetDay: Boolean(c.due?.noSetDay),
   }));
@@ -148,6 +148,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
                     {u.noSetDay ? "No set day" : u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
+                    {u.fromAssigned && u.paidSoFar ? ` · ${formatMilliunits(u.paidSoFar)} of ${formatMilliunits(u.typical!)} paid` : ""}
                     {u.fromCategory ? " · assigned in Bill categories"
                       : u.fromAssigned ? ` · assigned in ${u.category}`
                       : u.category && !rules.has(u.key) ? ` · last time in ${u.category}` : ""}

@@ -289,9 +289,9 @@ export function CategoryGroupList({ groups, onOpen, rowExtra, showActivity: show
                   <button className="row-link cat-row" onClick={() => onOpen(c.id)}>
                     <span className="cat-name">
                       {c.name}
-                      {c.due && <DueLine due={c.due} />}
-                      {c.due?.paidOn && c.available > 0 && (
-                        <span className="small block muted">{formatMilliunits(c.available)} left over: yours to use</span>
+                      {c.due && <DueLine due={c.due} assigned={c.assigned} paidSoFar={Math.max(0, -c.activity)} />}
+                      {c.due && c.assigned > 0 && -c.activity >= c.assigned && c.available > 0 && (
+                        <span className="small block muted">Paid in full · {formatMilliunits(c.available)} left over is yours to use</span>
                       )}
                       {subline?.(c)}
                       <CategoryNote c={c} />
@@ -329,7 +329,15 @@ export function CategoryGroupList({ groups, onOpen, rowExtra, showActivity: show
 }
 
 /** "Usually the 15th · paid 15 Dec" under a bill category. */
-function DueLine({ due }: { due: NonNullable<CategoryView["due"]> }) {
+function DueLine({ due, assigned, paidSoFar }: { due: NonNullable<CategoryView["due"]>; assigned: number; paidSoFar: number }) {
+  // What's assigned is the whole bill: a part payment leaves the rest to come.
+  if (assigned > 0 && paidSoFar > 0 && paidSoFar < assigned) {
+    return (
+      <span className="small block warn-text">
+        {formatMilliunits(paidSoFar)} of {formatMilliunits(assigned)} paid · {formatMilliunits(assigned - paidSoFar)} still to come
+      </span>
+    );
+  }
   if (due.noSetDay) {
     return <span className="small block muted">No set day{due.paidOn ? ` · paid ${formatShort(due.paidOn)}` : ""}</span>;
   }

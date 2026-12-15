@@ -191,9 +191,10 @@ export function applyBillRules(
 export interface BillCategory {
   id: string;
   name: string;
+  /** What's assigned this month: the full amount of the bill. */
   assigned: number;
-  /** A payment has gone out of it this month. */
-  paid: boolean;
+  /** Paid out of it so far this month (positive). */
+  paidSoFar: number;
   /** When it's due this month (null if not known). */
   expected: IsoDate | null;
   noSetDay: boolean;
@@ -201,13 +202,12 @@ export interface BillCategory {
 
 /**
  * Bill categories decide what's still to come. What's assigned to a bill
- * category is the amount the bill will be, so:
- * - a predicted bill whose category is a bill category (the only one going
- *   to it) is expected for that category's assigned amount;
- * - once a payment has gone out of a bill category, it's paid: nothing more
- *   is expected from it, and anything left over is yours to use;
- * - a bill category with money assigned, nothing paid and no predicted bill
- *   is still to come for its assigned amount.
+ * category is the full amount of the bill, so:
+ * - until that much has been paid out of it this month, the rest is still to
+ *   come (a part payment leaves the remainder to come, not spare);
+ * - once it's all paid, nothing more is expected; only then is anything
+ *   still in the category yours to use;
+ * - with nothing assigned, a predicted bill keeps its predicted amount.
  * `categoryOf` gives a predicted item's category (your payee rule, or where it
  * went last time).
  */
@@ -230,19 +230,23 @@ export function billsFromAssigned<U extends Upcoming>(
     const id = u.kind === "bill" ? categoryOf(u) : undefined;
     const cat = id ? byId.get(id) : undefined;
     if (!cat) { out.push(u); continue; }
+    if (cat.assigned <= 0) { out.push(u); continue; }
     covered.add(cat.id);
-    if (cat.paid) continue; // paid this month: done
-    if (count.get(cat.id) === 1 && cat.assigned > 0) out.push({ ...u, amount: cat.assigned, fromAssigned: true });
-    else out.push(u);
+    const rest = cat.assigned - cat.paidSoFar;
+    if (rest <= 0) continue; // paid in full this month
+    if (count.get(cat.id) === 1) out.push({ ...u, amount: rest, fromAssigned: true, paidSoFar: cat.paidSoFar || undefined, typical: cat.assigned });
+    else covered.delete(cat.id); // several bills share it: the category line below covers the rest
   }
   if (today <= period.end) {
     for (const c of categories) {
-      if (covered.has(c.id) || c.paid || c.assigned <= 0) continue;
+      const rest = c.assigned - c.paidSoFar;
+      if (covered.has(c.id) || c.assigned <= 0 || rest <= 0) continue;
       const noSetDay = c.noSetDay || c.expected === null;
       const expected = noSetDay ? period.end : c.expected!;
       out.push({
         kind: "bill", key: `category:${c.id}`, label: c.name, category: c.name, categoryId: c.id,
-        amount: c.assigned, expected, late: !noSetDay && expected < today, noSetDay, fromCategory: true, fromAssigned: true,
+        amount: rest, expected, late: !noSetDay && expected < today, noSetDay, fromCategory: true, fromAssigned: true,
+        paidSoFar: c.paidSoFar || undefined, typical: c.assigned,
       });
     }
   }
