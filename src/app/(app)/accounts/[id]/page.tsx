@@ -10,6 +10,7 @@ import { getBudgetContext } from "@/lib/budget/load";
 import { periodByKey } from "@/lib/dates/pay-period";
 import { formatShort } from "@/lib/dates/iso";
 import { requireUser } from "@/lib/supabase/server";
+import { loadCategoryEditing } from "@/lib/payee-rules/load";
 
 export default async function AccountPage({
   params,
@@ -46,7 +47,7 @@ export default async function AccountPage({
 
   const filter: TransactionFilter = sp.filter === "new" || sp.filter === "uncategorised" ? sp.filter : "all";
   const limit = Math.min(Number(sp.limit) || 100, 1000);
-  const { rows, hasMore } = await getTransactions(supabase, {
+  const [{ rows, hasMore }, editing] = await Promise.all([getTransactions(supabase, {
     accountId: isAll ? undefined : id,
     search: sp.q,
     limit,
@@ -54,7 +55,7 @@ export default async function AccountPage({
     categoryId: categoryName ? sp.category : undefined,
     dateFrom: period?.start,
     dateTo: period?.end,
-  });
+  }), loadCategoryEditing(supabase)]);
 
   const keep = (extra: Record<string, string>) => {
     const qs = new URLSearchParams();
@@ -99,7 +100,7 @@ export default async function AccountPage({
         {filter === "new" && <ApproveAll ids={rows.map((r) => r.id)} />}
       </div>
 
-      <TransactionList rows={rows} showAccount={isAll} />
+      <TransactionList rows={rows} showAccount={isAll} editing={editing} />
 
       {hasMore && (
         <Link href={keep({ filter: filter === "all" ? "" : filter, limit: String(limit + 100) })} className="btn load-more" scroll={false}>

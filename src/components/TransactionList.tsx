@@ -35,9 +35,11 @@ export function TransactionList({ rows, showAccount, editing }: { rows: Transact
                     {t.payeeName}
                   </div>
                   <div className="txn-sub muted small">
-                    {chip ? null : t.categoryName ?? (t.needsCategory ? <span className="warn-text">Uncategorised</span> : "Transfer")}
-                    {showAccount && <>{chip ? "" : " · "}{t.accountName}</>}
-                    {t.cleared === "uncleared" && <> · pending</>}
+                    {[
+                      chip ? null : t.categoryName ?? (t.needsCategory ? <span key="c" className="warn-text">Uncategorised</span> : "Transfer"),
+                      showAccount ? t.accountName : null,
+                      t.cleared === "uncleared" ? "pending" : null,
+                    ].filter((x) => x !== null).flatMap((x, i) => (i ? [" · ", x] : [x]))}
                   </div>
                   {t.memo && <div className="txn-memo small">{t.memo}</div>}
                   {t.subtransactions.length > 0 && (
