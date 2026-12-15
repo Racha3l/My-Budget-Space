@@ -7,7 +7,7 @@ const p = { start: "2026-12-10", end: "2027-01-08" };
 describe("categoryDue", () => {
   it("guesses the day from the latest payment", () => {
     expect(categoryDue(["2026-10-18", "2026-11-17"], null, p, "2026-12-14"))
-      .toEqual({ day: 17, guessed: true, expected: "2026-12-17", paidOn: null, late: false });
+      .toEqual({ day: 17, noSetDay: false, guessed: true, expected: "2026-12-17", paidOn: null, late: false });
   });
   it("uses the day you set and spots payments this period", () => {
     expect(categoryDue(["2026-12-12"], 3, p, "2026-12-14"))
@@ -15,6 +15,9 @@ describe("categoryDue", () => {
   });
   it("is late once the day passes with nothing paid", () => {
     expect(categoryDue(["2026-11-11"], null, p, "2026-12-14")).toMatchObject({ expected: "2026-12-11", late: true });
+  });
+  it("has no due date or lateness with no set day (N/A)", () => {
+    expect(categoryDue(["2026-11-11"], 0, p, "2026-12-14")).toMatchObject({ noSetDay: true, late: false, expected: p.end });
   });
   it("returns null with no day and no payments", () => {
     expect(categoryDue([], null, p, "2026-12-14")).toBeNull();

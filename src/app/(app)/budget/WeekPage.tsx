@@ -59,6 +59,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
         start: week.start,
         label: `${formatShort(week.start)} – ${formatShort(week.end)}`,
         allowance: week.allowance,
+        cutBy: week.cutBy,
         spent: week.spent,
         left: week.left,
       }}

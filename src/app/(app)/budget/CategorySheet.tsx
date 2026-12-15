@@ -33,6 +33,7 @@ export function CategorySheet(props: {
   const [editingTarget, setEditingTarget] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dueDay, setDueDayText] = useState(c.dueDay ? String(c.dueDay) : "");
+  const noSetDay = c.dueDay === 0;
   const [nameText, setNameText] = useState(c.name);
   const [groupId, setGroupId] = useState(c.groupId ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -283,9 +284,16 @@ export function CategorySheet(props: {
                 onChange={(e) => setDueDayText(e.target.value.replace(/\D/g, "").slice(0, 2))}
                 aria-label="Day of the month it goes out" className="day-input" />
               <button className="btn btn-small" disabled={pending}>Save</button>
+              <button type="button" className={`btn btn-small${noSetDay ? " btn-primary" : ""}`} disabled={pending || noSetDay}
+                onClick={() => { setDueDayText(""); run(() => setDueDay(c.id, "N/A")); }}>
+                N/A
+              </button>
             </form>
             <p className="muted small">
-              {c.dueDay ? "Clear the box and save to let the app work it out from your transactions." : "Day of the month, 1–31. Leave blank and the app uses the day of its last payment."}
+              {noSetDay
+                ? "No set day: it doesn't always go out on the same day. Type a day and save to change it."
+                : c.dueDay ? "Clear the box and save to let the app work it out from your transactions. N/A if it has no set day."
+                : "Day of the month, 1–31. Leave blank and the app uses the day of its last payment. N/A if it has no set day."}
             </p>
           </section>
         )}

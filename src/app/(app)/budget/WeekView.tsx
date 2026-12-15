@@ -15,7 +15,7 @@ interface WeekCategory extends CategoryView {
 }
 
 export function WeekView(props: {
-  week: { start: string; label: string; allowance: number; spent: number; left: number };
+  week: { start: string; label: string; allowance: number; cutBy: number; spent: number; left: number };
   isCurrentWeek: boolean;
   pace: Pace | null;
   prevStart: string | null;
@@ -79,12 +79,18 @@ export function WeekView(props: {
         </div>
         {paceText && <p className={`pace-text ${pace!.status}`}>{paceText}</p>}
         <dl className="stats">
-          <div><dt>Weekly amount</dt><dd>{formatMilliunits(week.allowance)}</dd></div>
+          <div><dt>This week&rsquo;s amount</dt><dd>{formatMilliunits(week.allowance)}</dd></div>
           <div><dt>Spent so far</dt><dd>{formatMilliunits(week.spent)}</dd></div>
           {pace && <div><dt>Days left</dt><dd>{pace.daysLeft} {pace.daysLeft === 1 ? "day" : "days"}</dd></div>}
           {pace && <div><dt>Per day</dt><dd>{formatMilliunits(pace.perDay)}</dd></div>}
         </dl>
-        <WeeklyAmount amount={week.allowance} info={props.amountInfo} />
+        {week.cutBy > 0 && (
+          <p className="muted small">
+            {formatMilliunits(week.cutBy)} less than your weekly amount of {formatMilliunits(props.standingOrder)}, because
+            earlier weeks this month went over. It&rsquo;s shared across the weeks left in the month.
+          </p>
+        )}
+        <WeeklyAmount amount={props.standingOrder} info={props.amountInfo} />
       </section>
 
 

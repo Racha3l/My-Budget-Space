@@ -258,9 +258,10 @@ export async function setDueDay(categoryId: string, dayText: string): Promise<Ac
   await requireUser();
   if (!uuid.safeParse(categoryId).success) return { ok: false, error: "Not found." };
   let day: number | null = null;
-  if (dayText.trim()) {
+  if (/^n\/?a$/i.test(dayText.trim())) day = 0; // N/A: no set day
+  else if (dayText.trim()) {
     day = Number(dayText);
-    if (!Number.isInteger(day) || day < 1 || day > 31) return { ok: false, error: "Enter a day of the month from 1 to 31." };
+    if (!Number.isInteger(day) || day < 1 || day > 31) return { ok: false, error: "Enter a day of the month from 1 to 31, or N/A." };
   }
   const { error } = await createAdminClient().from("categories").update({ due_day: day }).eq("id", categoryId);
   return error ? { ok: false, error: "Couldn't save that. Try again." } : done();

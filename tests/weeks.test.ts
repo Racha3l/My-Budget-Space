@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHolidaySet } from "@/lib/dates/bank-holidays";
 import { periodByKey } from "@/lib/dates/pay-period";
-import { pace, planWeek, standingOrderDays, weekFor, weeklyStandingOrder } from "@/lib/weeks/weeks";
+import { pace, planWeek, standingOrderDays, weekAllowances, weekFor, weeklyStandingOrder } from "@/lib/weeks/weeks";
 import { findStandingOrderPairs } from "@/lib/weeks/standing-order";
 
 const cfg = { paydayDay: 10, holidays: buildHolidaySet(2020, 2035) };
@@ -152,5 +152,22 @@ describe("Monday standing order", () => {
   it("December 2026 has 4 Mondays", () => {
     expect(standingOrderDays(periodByKey("2026-12", cfg), MONDAY))
       .toEqual(["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+  });
+});
+
+describe("weekAllowances", () => {
+  it("gives every week the weekly amount when nothing goes over", () => {
+    expect(weekAllowances(80000, [50000, 80000, 0, 0])).toEqual([80000, 80000, 80000, 80000]);
+  });
+  it("takes overspending off the weeks left", () => {
+    // Week 1 went £30 over: the other 3 weeks share it, £10 each.
+    expect(weekAllowances(80000, [110000, 0, 0, 0])).toEqual([80000, 70000, 70000, 70000]);
+  });
+  it("doesn't carry underspending over, so a later overspend still comes off", () => {
+    // Week 2 went £40 over: weeks 3 and 4 share it, £20 each.
+    expect(weekAllowances(80000, [20000, 120000, 0, 0])).toEqual([80000, 80000, 60000, 60000]);
+  });
+  it("never goes below zero", () => {
+    expect(weekAllowances(80000, [400000, 0, 0])).toEqual([80000, 0, 0]);
   });
 });

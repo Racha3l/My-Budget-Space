@@ -57,7 +57,7 @@ export function BillActionButton(props: { label: string; ariaLabel?: string; tit
 
 /** "Put back" on an item you marked as not a bill. */
 export function ShowAgainButton({ billKey, label }: { billKey: string; label: string }) {
-  return <BillActionButton label="Put back" ariaLabel={`Put ${label} back in Bills`} action={() => setNotABill(billKey, false)} />;
+  return <BillActionButton label="Show again" ariaLabel={`Show ${label} in Bills again`} action={() => setNotABill(billKey, false)} />;
 }
 
 function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: string; onClose: () => void }) {
@@ -66,6 +66,8 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
   const [label, setLabel] = useState(bill?.label ?? "");
   const [amount, setAmount] = useState(bill?.amount ? milliunitsToInput(bill.amount) : "");
   const [day, setDay] = useState(bill?.dayOfMonth ? String(bill.dayOfMonth) : "");
+  // N/A: the bill doesn't go out on the same day every month.
+  const [noDay, setNoDay] = useState(bill?.dayOfMonth === 0);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -86,7 +88,7 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
       else setError(r.error);
     });
 
-  const fields = { label, amount: isBill ? amount : "", day: isBill ? day : "" };
+  const fields = { label, amount: isBill ? amount : "", day: isBill ? (noDay ? "N/A" : day) : "" };
   const title = adding ? "Add a bill" : bill.label;
 
   return (
@@ -120,9 +122,16 @@ function BillSheet({ bill, period, onClose }: { bill?: EditableBill; period?: st
               </label>
               <label className="field">
                 <span>Day (1–31)</span>
-                <input inputMode="numeric" placeholder="e.g. 15" value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, "").slice(0, 2))} aria-label="Day of the month" />
+                <input inputMode="numeric" placeholder={noDay ? "N/A" : "e.g. 15"} value={noDay ? "" : day} disabled={noDay}
+                  onChange={(e) => setDay(e.target.value.replace(/\D/g, "").slice(0, 2))} aria-label="Day of the month" />
               </label>
             </div>
+          )}
+          {isBill && (
+            <label className="check-row">
+              <input type="checkbox" checked={noDay} onChange={(e) => setNoDay(e.target.checked)} />
+              <span>No set day (N/A): it doesn&rsquo;t always go out on the same day</span>
+            </label>
           )}
           {!adding && !bill.manual && <p className="muted small">Leave a box as it is to keep the app&rsquo;s own guess.</p>}
           <button className="btn btn-primary" disabled={pending}>{adding ? "Add bill" : "Save"}</button>

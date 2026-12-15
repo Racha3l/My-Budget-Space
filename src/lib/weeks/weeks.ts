@@ -30,8 +30,10 @@ export function standingOrderDays(period: PayPeriod, startDay: number): IsoDate[
 const pennyDown = (m: number) => Math.floor(m / 10) * 10;
 
 export interface WeekResult extends Week {
-  /** What you can spend this week: the same fixed amount every week. */
+  /** What you can spend this week: your weekly amount, less any overspending earlier in the month. */
   allowance: number;
+  /** How much less than your weekly amount this week gets, because earlier weeks went over. */
+  cutBy: number;
   spent: number;
   left: number;
   /** Spent this week in each weekly category. */
@@ -50,7 +52,24 @@ export function planWeek(
   extraSpent = 0,
 ): WeekResult {
   const spent = categories.reduce((t, c) => t + c.spent, 0) + extraSpent;
-  return { ...week, allowance, spent, left: allowance - spent, categories };
+  return { ...week, allowance, cutBy: 0, spent, left: allowance - spent, categories };
+}
+
+/**
+ * Each week's allowance. The month has `base` × weeks to spend; a week gets
+ * what's left of that ÷ the weeks still to go, never more than `base`. A
+ * week uses up its allowance, or what it spent if that was more, so
+ * overspending is shared across the month's later weeks and underspending
+ * doesn't carry over.
+ */
+export function weekAllowances(base: number, spentPerWeek: number[]): number[] {
+  const n = spentPerWeek.length;
+  let leftInMonth = base * n;
+  return spentPerWeek.map((spent, i) => {
+    const allowance = Math.max(0, Math.min(base, pennyDown(leftInMonth / (n - i))));
+    leftInMonth -= Math.max(spent, allowance);
+    return allowance;
+  });
 }
 
 /** A month's weekly amount, worked out: what's assigned to weekly spending ÷ its weeks, within your own amount if set. */

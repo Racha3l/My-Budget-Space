@@ -24,7 +24,7 @@ export interface CategoryView {
   /** Bill categories: the day of the month you set for it, if any. */
   dueDay?: number | null;
   /** Bill categories: when it goes out this month (Bills tab only). */
-  due?: { day: number; guessed: boolean; expected: string; paidOn: string | null; late: boolean } | null;
+  due?: { day: number; noSetDay: boolean; guessed: boolean; expected: string; paidOn: string | null; late: boolean } | null;
   carried: number;
   assigned: number;
   activity: number;
@@ -327,6 +327,9 @@ export function CategoryGroupList({ groups, onOpen, rowExtra, showActivity: show
 
 /** "Usually the 15th · paid 15 Dec" under a bill category. */
 function DueLine({ due }: { due: NonNullable<CategoryView["due"]> }) {
+  if (due.noSetDay) {
+    return <span className="small block muted">No set day{due.paidOn ? ` · paid ${formatShort(due.paidOn)}` : ""}</span>;
+  }
   const on = `${due.guessed ? "Usually the" : "On the"} ${ordinal(due.day)}`;
   if (due.paidOn) return <span className="small block ok-note">{on} · paid {formatShort(due.paidOn)}</span>;
   if (due.late) return <span className="small block warn-text">Due {formatDay(due.expected)} · not paid yet</span>;

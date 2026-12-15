@@ -133,7 +133,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 <span className="stack-tight">
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
-                    {u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
+                    {u.noSetDay ? "No set day" : u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
                     {u.category && !rules.has(u.key) ? ` · last time in ${u.category}` : ""}
                     {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
                   </span>

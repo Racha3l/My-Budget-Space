@@ -5,7 +5,7 @@ import { addDays, type IsoDate } from "@/lib/dates/iso";
 import { periodByKey, periodFor, type PayPeriod } from "@/lib/dates/pay-period";
 import { getStandingOrderIds, makeCategoryResolver } from "@/lib/budget/categories";
 import { getBudgetContext, type BudgetContext } from "@/lib/budget/load";
-import { pace, planWeek, standingOrderDays, weekFor, weeklyStandingOrder, type Pace, type WeekResult } from "./weeks";
+import { pace, planWeek, standingOrderDays, weekAllowances, weekFor, weeklyStandingOrder, type Pace, type WeekResult } from "./weeks";
 
 export type WeekSetupNeeded = { ready: false; missing: ("weekday" | "spending-account" | "weekly-categories")[] };
 
@@ -129,7 +129,7 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
   // month's weekly money ÷ its weeks.
   const ownAmount = settings.weekly_max;
   const allowance = ownAmount ?? weeklyStandingOrder(spendingMoney, days.length, null);
-  const weeks: WeekResult[] = days.map((start) => {
+  const planned: WeekResult[] = days.map((start) => {
     const thisWeek = spentByWeek.get(start) ?? new Map<string, number>();
     return planWeek(
       { start, end: addDays(start, 6) },
@@ -138,6 +138,14 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
       thisWeek.get("uncategorised") ?? 0,
     );
   });
+  // Overspending in a week comes off the month's later weeks.
+  const allowances = weekAllowances(allowance, planned.map((w) => w.spent));
+  const weeks = planned.map((w, i) => ({
+    ...w,
+    allowance: allowances[i],
+    cutBy: allowance - allowances[i],
+    left: allowances[i] - w.spent,
+  }));
 
   return {
     period,

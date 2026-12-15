@@ -124,7 +124,7 @@ export async function loadBills(db: SupabaseClient, requestedKey?: string) {
   const skippedKeys = new Set(skipRows.map((r) => r.bill_key as string));
   const upcoming = withRules
     .filter((u) => !skippedKeys.has(u.key))
-    .map((u) => ({ ...u, dayOfMonth: Number(u.expected.slice(8, 10)) }));
+    .map((u) => ({ ...u, dayOfMonth: u.noSetDay ? 0 : Number(u.expected.slice(8, 10)) }));
   const skipped = skipRows
     .filter((r) => !ruleByKey.get(r.bill_key as string)?.hidden)
     .map((r) => {

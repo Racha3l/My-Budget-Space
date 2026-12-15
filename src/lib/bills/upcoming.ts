@@ -43,6 +43,8 @@ export interface Upcoming {
   expected: IsoDate;
   /** Bills: expected before today but not seen yet. */
   late: boolean;
+  /** Bills: no set day (N/A), so it could go out any day this month. */
+  noSetDay?: boolean;
   /** Regular spending: last period's total, and how much has gone so far. */
   typical?: number;
   paidSoFar?: number;
@@ -152,22 +154,26 @@ export function applyBillRules(
     const r = byKey.get(u.key);
     if (!r) { out.push(u); continue; }
     if (r.hidden) continue;
-    const expected = u.kind === "bill" && r.dayOfMonth ? dateForDayOfMonth(period, r.dayOfMonth) : u.expected;
+    // Day 0 means no set day: expected some time this month, never "late".
+    const noSetDay = u.kind === "bill" && r.dayOfMonth === 0;
+    const expected = noSetDay ? period.end : u.kind === "bill" && r.dayOfMonth ? dateForDayOfMonth(period, r.dayOfMonth) : u.expected;
     out.push({
       ...u,
       label: r.label ?? u.label,
       amount: u.kind === "bill" && r.amount ? r.amount : u.amount,
       expected,
-      late: u.kind === "bill" && expected < today,
-      edited: Boolean(r.label || r.amount || r.dayOfMonth),
+      late: u.kind === "bill" && !noSetDay && expected < today,
+      noSetDay,
+      edited: Boolean(r.label || r.amount || r.dayOfMonth != null),
     });
   }
   if (today <= period.end) {
     for (const r of rules) {
-      if (!r.manual || r.hidden || !r.amount || !r.dayOfMonth || !r.label) continue;
-      const expected = dateForDayOfMonth(period, r.dayOfMonth);
-      if (expected < today) continue; // assumed paid once its day has gone
-      out.push({ kind: "bill", key: r.key, label: r.label, category: null, amount: r.amount, expected, late: false, manual: true });
+      if (!r.manual || r.hidden || !r.amount || r.dayOfMonth == null || !r.label) continue;
+      const noSetDay = r.dayOfMonth === 0;
+      const expected = noSetDay ? period.end : dateForDayOfMonth(period, r.dayOfMonth);
+      if (!noSetDay && expected < today) continue; // assumed paid once its day has gone
+      out.push({ kind: "bill", key: r.key, label: r.label, category: null, amount: r.amount, expected, late: false, manual: true, noSetDay });
     }
   }
   const bills = out.filter((u) => u.kind === "bill").sort((a, b) => a.expected.localeCompare(b.expected));

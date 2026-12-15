@@ -59,9 +59,10 @@ function readBillFields(f: { label: string; amount: string; day: string }) {
     if (amount === null || amount <= 0) return { error: "Enter an amount, like 25 or 25.50." } as const;
   }
   let day: number | null = null;
-  if (f.day.trim()) {
+  if (/^n\/?a$/i.test(f.day.trim())) day = 0; // N/A: no set day
+  else if (f.day.trim()) {
     day = Number(f.day);
-    if (!Number.isInteger(day) || day < 1 || day > 31) return { error: "Enter a day of the month from 1 to 31." } as const;
+    if (!Number.isInteger(day) || day < 1 || day > 31) return { error: "Enter a day of the month from 1 to 31, or N/A." } as const;
   }
   return { label: label || null, amount, day } as const;
 }
@@ -73,7 +74,7 @@ export async function saveBill(key: string, fields: { label: string; amount: str
   const f = readBillFields(fields);
   if ("error" in f) return fail(f.error);
   const manual = key.startsWith("manual:");
-  if (manual && (!f.label || !f.amount || !f.day)) return fail("A bill you added needs a name, an amount and a day.");
+  if (manual && (!f.label || !f.amount || f.day == null)) return fail("A bill you added needs a name, an amount and a day (or N/A).");
   const { error } = await createAdminClient().from("bill_rules").upsert({
     bill_key: key, label: f.label, amount: f.amount, day_of_month: f.day, hidden: false, manual,
     updated_at: new Date().toISOString(),
@@ -86,7 +87,7 @@ export async function addBill(fields: { label: string; amount: string; day: stri
   await requireUser();
   const f = readBillFields(fields);
   if ("error" in f) return fail(f.error);
-  if (!f.label || !f.amount || !f.day) return fail("Enter a name, an amount and the day of the month it goes out.");
+  if (!f.label || !f.amount || f.day == null) return fail("Enter a name, an amount and the day of the month it goes out (or N/A).");
   const { error } = await createAdminClient().from("bill_rules").insert({
     bill_key: `manual:${crypto.randomUUID()}`, label: f.label, amount: f.amount, day_of_month: f.day, manual: true,
   });
