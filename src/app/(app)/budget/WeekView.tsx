@@ -97,7 +97,7 @@ export function WeekView(props: {
         {week.cutBy > 0 && (
           <p className="muted small">
             {formatMilliunits(week.cutBy)} less than your weekly amount of {formatMilliunits(props.standingOrder)}, because
-            earlier weeks this month went over. It&rsquo;s shared across the weeks left in the month.
+            earlier weeks since payday went over. It&rsquo;s shared across the weeks left before your next payday.
           </p>
         )}
         <WeeklyAmount amount={props.standingOrder} info={props.amountInfo} />
@@ -122,10 +122,10 @@ export function WeekView(props: {
         </ul>
       )}
       <p className="muted small scope-note top-gap">
-        Assigned, Activity and Available are for this week only: the month&rsquo;s assigned ÷ its
-        weeks, this week&rsquo;s spending, and what&rsquo;s left of it. Together your spending comes off
-        your weekly amount at the top. Tap a category to assign or move money for the whole month
-        ({props.periodLabel}).
+        Assigned, Activity and Available are for this week only: the month&rsquo;s assigned ÷ the
+        weeks from payday to payday ({props.periodLabel}), this week&rsquo;s spending, and what&rsquo;s left
+        of it. Together your spending comes off your weekly max at the top. Tap a category to assign or
+        move money for the whole month.
       </p>
 
       <div className="tools-row"><AddCategoriesButton home="week" choices={props.choices} /></div>
@@ -174,7 +174,7 @@ function WeeklyAmount({ amount, info }: { amount: number; info: { own: boolean; 
           <span className="small muted">
             {info.own
               ? `Your weekly amount: ${formatMilliunits(amount)}, every week.`
-              : `${formatMilliunits(info.assigned)} assigned to weekly spending this month ÷ ${info.weeks} weeks.`}
+              : `${formatMilliunits(info.assigned)} assigned to weekly spending this month ÷ ${info.weeks} weeks from payday to payday.`}
           </span>
           <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>Change</button>
         </div>

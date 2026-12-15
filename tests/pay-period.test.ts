@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildHolidaySet } from "@/lib/dates/bank-holidays";
-import { keysBetween, paydayFor, periodByKey, periodFor, shiftKey } from "@/lib/dates/pay-period";
+import { keysBetween, payCycle, payCycleKeyFor, paydayFor, periodByKey, periodFor, shiftKey } from "@/lib/dates/pay-period";
 import { addDays } from "@/lib/dates/iso";
 
 const holidays = buildHolidaySet(2018, 2045);
@@ -67,5 +67,16 @@ describe("budget months (calendar months, like YNAB)", () => {
     expect(shiftKey("2026-12", 1)).toBe("2027-01");
     expect(shiftKey("2027-01", -1)).toBe("2026-12");
     expect(keysBetween("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+  });
+});
+
+describe("payCycle", () => {
+  const cfg = { paydayDay: 10, holidays: new Set<string>() };
+  it("runs from payday to the day before the next payday", () => {
+    expect(payCycle("2026-12", cfg)).toMatchObject({ start: "2026-12-10", end: "2027-01-07" }); // 10 Jan 2027 is a Sunday: paid Fri 8th
+  });
+  it("puts a date before payday in last month's cycle", () => {
+    expect(payCycleKeyFor("2026-12-09", cfg)).toBe("2026-11");
+    expect(payCycleKeyFor("2026-12-10", cfg)).toBe("2026-12");
   });
 });

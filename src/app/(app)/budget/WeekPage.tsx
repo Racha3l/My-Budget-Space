@@ -80,7 +80,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
       prevStart={data.prevStart}
       nextStart={data.nextStart}
       periodKey={periodWeeks.period.key}
-      periodLabel={`${formatShort(periodWeeks.period.start)} – ${formatShort(periodWeeks.period.end)}`}
+      periodLabel={`${formatShort(periodWeeks.cycle.start)} – ${formatShort(periodWeeks.cycle.end)}`}
       standingOrderDays={periodWeeks.standingOrderDays.map(formatShort)}
       standingOrder={periodWeeks.standingOrder}
       amountInfo={{ own: periodWeeks.allowanceIsOwn, assigned: periodWeeks.spendingMoney, weeks: periodWeeks.standingOrderDays.length }}

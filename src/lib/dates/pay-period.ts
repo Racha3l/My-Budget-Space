@@ -68,3 +68,19 @@ export function keysBetween(from: string, to: string): string[] {
   for (let k = from; compareKeys(k, to) <= 0; k = shiftKey(k, 1)) keys.push(k);
   return keys;
 }
+
+/**
+ * A month's pay cycle: from that month's payday to the day before next
+ * month's. A month's weekly spending money lasts for its pay cycle.
+ */
+export function payCycle(key: string, cfg: PayConfig): PayPeriod {
+  const { year, month } = parseKey(key);
+  const next = parseKey(shiftKey(key, 1));
+  return { key, start: paydayFor(year, month, cfg), end: addDays(paydayFor(next.year, next.month, cfg), -1) };
+}
+
+/** The key of the pay cycle containing a date (paid before payday = last month's money). */
+export function payCycleKeyFor(date: IsoDate, cfg: PayConfig): string {
+  const key = date.slice(0, 7);
+  return date >= payCycle(key, cfg).start ? key : shiftKey(key, -1);
+}

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
 import { addDays, type IsoDate } from "@/lib/dates/iso";
-import { periodByKey, periodFor, type PayPeriod } from "@/lib/dates/pay-period";
+import { payCycle, payCycleKeyFor, periodByKey, type PayPeriod } from "@/lib/dates/pay-period";
 import { getStandingOrderIds, makeCategoryResolver } from "@/lib/budget/categories";
 import { getBudgetContext, type BudgetContext } from "@/lib/budget/load";
 import { pace, planWeek, standingOrderDays, weekAllowances, weekFor, weeklyStandingOrder, type Pace, type WeekResult } from "./weeks";
@@ -10,7 +10,10 @@ import { pace, planWeek, standingOrderDays, weekAllowances, weekFor, weeklyStand
 export type WeekSetupNeeded = { ready: false; missing: ("weekday" | "spending-account" | "weekly-categories")[] };
 
 export interface PeriodWeeks {
+  /** The budget month whose spending money this is. */
   period: PayPeriod;
+  /** Its pay cycle: payday to the day before the next payday. Its weeks are this cycle's. */
+  cycle: PayPeriod;
   /** Assigned to weekly-spending categories this month. */
   spendingMoney: number;
   /** The weekly amount (and standing order) this month. */
@@ -58,10 +61,12 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
   const { settings, categories } = ctx;
   const startDay = settings.standing_order_weekday!;
   const period = periodByKey(monthKey);
-  const days = standingOrderDays(period, startDay);
+  // The month's spending money lasts from its payday to the next.
+  const cycle = payCycle(monthKey, ctx.payConfig);
+  const days = standingOrderDays(cycle, startDay);
   const weekly = categories.filter((c) => c.weekly);
   const weeklyIds = new Set(weekly.map((c) => c.id));
-  const lastDay = addDays(days.at(-1) ?? period.end, 6);
+  const lastDay = addDays(days.at(-1) ?? cycle.end, 6);
 
   // What was assigned to weekly categories this month (YNAB's figures where linked).
   const ynabIds = weekly.map((c) => c.ynab_category_id).filter(Boolean) as string[];
@@ -79,7 +84,7 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
     return n + (f ?? assignedById.get(c.id) ?? 0);
   }, 0);
 
-  // Spending from the 1st of the month to the end of its last week.
+  // Spending from payday to the end of the cycle's last week.
   const onBudgetIds = (onBudget ?? []).map((a) => a.id as string);
   const onBudgetSet = new Set(onBudgetIds);
   type Row = { id: string; account_id: string; date: string; amount: number; ynab_category_id: string | null; app_category_id: string | null; transfer_account_id: string | null };
@@ -87,10 +92,10 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
     onBudgetIds.length
       ? fetchAll<Row>((a, b) => db.from("transactions")
           .select("id,account_id,date,amount,ynab_category_id,app_category_id,transfer_account_id")
-          .eq("deleted", false).in("account_id", onBudgetIds).gte("date", period.start).lte("date", lastDay)
+          .eq("deleted", false).in("account_id", onBudgetIds).gte("date", cycle.start).lte("date", lastDay)
           .order("id").range(a, b))
       : Promise.resolve([] as Row[]),
-    getStandingOrderIds(db, settings, period.start, lastDay),
+    getStandingOrderIds(db, settings, cycle.start, lastDay),
   ]);
   type Sub = { transaction_id: string; amount: number; ynab_category_id: string | null; app_category_id: string | null; transfer_account_id: string | null };
   const ids = txns.map((t) => t.id);
@@ -149,6 +154,7 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
 
   return {
     period,
+    cycle,
     spendingMoney,
     standingOrder: allowance,
     allowanceIsOwn: ownAmount != null,
@@ -167,10 +173,10 @@ export async function loadWeek(db: SupabaseClient, requestedStart?: string): Pro
   const thisWeek = weekFor(ctx.today, startDay);
   let target = requestedStart && /^\d{4}-\d{2}-\d{2}$/.test(requestedStart) ? weekFor(requestedStart, startDay) : thisWeek;
   // The first week is the first one that starts in the budget's first month.
-  const firstWeek = standingOrderDays(periodByKey(ctx.startKey), startDay)[0];
+  const firstWeek = standingOrderDays(payCycle(ctx.startKey, ctx.payConfig), startDay)[0];
   if (target.start < firstWeek) target = { start: firstWeek, end: addDays(firstWeek, 6) };
 
-  const monthKey = periodFor(target.start).key;
+  const monthKey = payCycleKeyFor(target.start, ctx.payConfig);
   const month = await loadMonthWeeks(db, ctx, monthKey);
   const week = month.weeks.find((w) => w.start === target.start)!;
   const isCurrentWeek = week.start === thisWeek.start;

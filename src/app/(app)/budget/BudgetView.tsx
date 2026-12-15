@@ -176,10 +176,10 @@ export function BudgetView(props: {
           </strong>
           <span className="muted small">
             {props.weekly.spendingMoney > 0
-              ? `Assigned this month ÷ ${props.weekly.standingOrderDays.length} weeks. Set your standing order to ${formatMilliunits(props.weekly.allowance)}.`
+              ? `Assigned this month ÷ ${props.weekly.standingOrderDays.length} weeks from payday to payday. Set your standing order to ${formatMilliunits(props.weekly.allowance)}.`
               : "Assign money to your weekly categories to set this month's weekly amount."}
             {props.weekly.standingOrderDays.length === 5 &&
-              ` This month has 5 weeks (${props.weekly.standingOrderDays.join(", ")}), so it's shared over 5.`}
+              ` This pay cycle has 5 weeks (${props.weekly.standingOrderDays.join(", ")}), so it's shared over 5.`}
           </span>
         </Link>
       )}

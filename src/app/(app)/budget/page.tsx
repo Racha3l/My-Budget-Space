@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/supabase/server";
 import { loadBudgetViews } from "@/lib/budget/views";
-import { compareKeys, shiftKey } from "@/lib/dates/pay-period";
+import { compareKeys, payCycle, shiftKey } from "@/lib/dates/pay-period";
 import { formatShort } from "@/lib/dates/iso";
 import { BudgetView } from "./BudgetView";
 import { ImportButton } from "./ImportButton";
@@ -79,8 +79,9 @@ export default async function BudgetPage({
         weeklyIds.length && weekday != null
           ? {
               spendingMoney,
-              allowance: weeklyStandingOrder(spendingMoney, standingOrderDays(period, weekday).length, ctx.settings.weekly_max),
-              standingOrderDays: standingOrderDays(period, weekday).map(formatShort),
+              // The month's spending money lasts from its payday to the next.
+              allowance: weeklyStandingOrder(spendingMoney, standingOrderDays(payCycle(period.key, ctx.payConfig), weekday).length, ctx.settings.weekly_max),
+              standingOrderDays: standingOrderDays(payCycle(period.key, ctx.payConfig), weekday).map(formatShort),
             }
           : null
       }
