@@ -44,7 +44,7 @@ export default async function HomePage() {
           {week.pace.status === "over-allowance" && (
             <Link href="/budget?view=week" className="card alert-banner">
               <strong>Over this week&rsquo;s allowance by {formatMilliunits(-week.week.left)}</strong>
-              <span>It comes off the rest of the month's weeks. See this week →</span>
+              <span>It comes off the rest of the month&rsquo;s weeks. See this week →</span>
             </Link>
           )}
           {week.pace.status === "over" && (

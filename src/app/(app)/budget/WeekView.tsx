@@ -31,6 +31,7 @@ export function WeekView(props: {
   periodLabel: string;
   standingOrderDays: string[];
   standingOrder: number;
+  maxInfo: { auto: boolean; monthMoney: number; weeks: number };
   categories: WeekCategory[];
   allCategories: CategoryView[];
   uncategorisedSpent: number;
@@ -88,7 +89,7 @@ export function WeekView(props: {
           <div><dt>Left for the month</dt><dd>{formatMilliunits(week.leftForMonth)}</dd></div>
           <div><dt>Weeks left</dt><dd>{week.weeksLeft} {week.weeksLeft === 1 ? "week" : "weeks"}</dd></div>
         </dl>
-        <WeeklyMax max={week.max} uncapped={week.uncapped} />
+        <WeeklyMax max={week.max} uncapped={week.uncapped} info={props.maxInfo} />
       </section>
 
       {props.standingOrderDays.length === 5 && (
@@ -176,8 +177,13 @@ export function WeekView(props: {
   );
 }
 
-/** The most you can spend in a week, across all your weekly categories. */
-function WeeklyMax({ max, uncapped }: { max: number | null; uncapped: number }) {
+/**
+ * The most you can spend in a week, across all your weekly categories. It's
+ * worked out from the month (its money ÷ its weeks) unless you set your own.
+ */
+function WeeklyMax({ max, uncapped, info }: {
+  max: number | null; uncapped: number; info: { auto: boolean; monthMoney: number; weeks: number };
+}) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(max != null ? milliunitsToInput(max) : "");
   const [error, setError] = useState<string | null>(null);
@@ -191,18 +197,16 @@ function WeeklyMax({ max, uncapped }: { max: number | null; uncapped: number }) 
 
   return (
     <div className="stack weekly-max">
-      {!editing && (
+      {!editing && max != null && (
         <div className="split-row">
           <span className="small muted">
-            {max == null
-              ? "No weekly maximum"
-              : capped
-                ? `Capped at your ${formatMilliunits(max)} weekly maximum. The other ${formatMilliunits(uncapped - max)} stays in your categories for later.`
-                : `Weekly maximum: ${formatMilliunits(max)}`}
+            Weekly maximum {formatMilliunits(max)}
+            {info.auto
+              ? ` (${formatMilliunits(info.monthMoney)} for the month ÷ ${info.weeks} weeks).`
+              : " (your own)."}
+            {capped && ` The other ${formatMilliunits(uncapped - max)} stays saved in your categories.`}
           </span>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>
-            {max == null ? "Set a maximum" : "Change"}
-          </button>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>Change</button>
         </div>
       )}
       {editing && (
@@ -216,8 +220,8 @@ function WeeklyMax({ max, uncapped }: { max: number | null; uncapped: number }) 
           </label>
           <div className="inline-form">
             <button className="btn btn-primary btn-small" disabled={pending}>Save</button>
-            {max != null && (
-              <button type="button" className="btn btn-ghost btn-small" disabled={pending} onClick={() => save("")}>Remove maximum</button>
+            {!info.auto && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={pending} onClick={() => save("")}>Work it out for me</button>
             )}
             <button type="button" className="btn btn-ghost btn-small" onClick={() => { setEditing(false); setError(null); }}>Cancel</button>
           </div>

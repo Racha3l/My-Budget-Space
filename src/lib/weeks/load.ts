@@ -15,6 +15,10 @@ export interface PeriodWeeks {
   spendingMoney: number;
   /** What the weekly standing order should be this month. */
   standingOrder: number;
+  /** True when the weekly maximum is worked out (not one you set). */
+  maxIsAuto: boolean;
+  /** What the weekly categories started the month with. */
+  monthMoney: number;
   standingOrderDays: IsoDate[];
   weeks: WeekResult[];
 }
@@ -129,7 +133,12 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
 
   // Run the weeks in order: spending in earlier weeks (dated this month)
   // comes off what's left for the later ones.
-  const max = settings.weekly_max;
+  // The weekly maximum is worked out unless you set your own: the money the
+  // weekly categories started the month with, shared evenly over its weeks.
+  // Spending less doesn't raise later weeks above it; the rest stays saved.
+  const startTotal = weekly.reduce((n, c) => n + Math.max(0, startOfMonth.get(c.id) ?? 0), 0);
+  const autoMax = Math.floor(startTotal / Math.max(1, days.length) / 10) * 10;
+  const max = settings.weekly_max ?? autoMax;
   const spentBefore = new Map<string, number>(spentByWeek.get(BEFORE) ?? []);
   const weeks: WeekResult[] = days.map((start, i) => {
     const thisWeek = spentByWeek.get(start) ?? new Map<string, number>();
@@ -152,7 +161,9 @@ async function loadMonthWeeks(db: SupabaseClient, ctx: BudgetContext, monthKey: 
   return {
     period,
     spendingMoney,
-    standingOrder: weeklyStandingOrder(spendingMoney, days.length, max),
+    standingOrder: weeklyStandingOrder(spendingMoney, days.length, settings.weekly_max),
+    maxIsAuto: settings.weekly_max == null,
+    monthMoney: startTotal,
     standingOrderDays: days,
     weeks,
     spentByWeek,

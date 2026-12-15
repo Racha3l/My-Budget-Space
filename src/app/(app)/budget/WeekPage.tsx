@@ -82,6 +82,7 @@ export async function WeekPage({ db, start }: { db: SupabaseClient; start?: stri
       periodLabel={`${formatShort(periodWeeks.period.start)} – ${formatShort(periodWeeks.period.end)}`}
       standingOrderDays={periodWeeks.standingOrderDays.map(formatShort)}
       standingOrder={periodWeeks.standingOrder}
+      maxInfo={{ auto: periodWeeks.maxIsAuto, monthMoney: periodWeeks.monthMoney, weeks: periodWeeks.standingOrderDays.length }}
       categories={categories}
       allCategories={allCategories}
       uncategorisedSpent={uncategorisedSpent}
