@@ -45,6 +45,12 @@ export interface Upcoming {
   late: boolean;
   /** Bills: no set day (N/A), so it could go out any day this month. */
   noSetDay?: boolean;
+  /** The app category it went to last time ("rta" or "" for none). */
+  categoryId?: string;
+  /** The amount is what's assigned to its bill category this month. */
+  fromAssigned?: boolean;
+  /** Not from payments at all: a bill category with money assigned and nothing paid yet. */
+  fromCategory?: boolean;
   /** Regular spending: last period's total, and how much has gone so far. */
   typical?: number;
   paidSoFar?: number;
@@ -92,7 +98,7 @@ export function predictUpcoming(current: PeriodBills, history: PeriodBills[], to
     const offset = daysBetween(last.start, items.reduce((a, b) => (b.date < a.date ? b : a)).date);
     let expected = addDays(current.start, offset);
     if (expected > current.end) expected = current.end;
-    out.push({ kind: "bill", key, label: latest.label, category: latest.category, amount: total, expected, late: expected < today });
+    out.push({ kind: "bill", key, label: latest.label, category: latest.category, categoryId: latest.categoryId, amount: total, expected, late: expected < today });
   }
   // Bills by date, then regular spending, biggest first.
   return out.sort((a, b) =>
@@ -179,4 +185,67 @@ export function applyBillRules(
   const bills = out.filter((u) => u.kind === "bill").sort((a, b) => a.expected.localeCompare(b.expected));
   const regular = out.filter((u) => u.kind === "regular").sort((a, b) => b.amount - a.amount);
   return [...bills, ...regular];
+}
+
+/** A bill category this month: what's assigned to it is what the bill will be. */
+export interface BillCategory {
+  id: string;
+  name: string;
+  assigned: number;
+  /** A payment has gone out of it this month. */
+  paid: boolean;
+  /** When it's due this month (null if not known). */
+  expected: IsoDate | null;
+  noSetDay: boolean;
+}
+
+/**
+ * Bill categories decide what's still to come. What's assigned to a bill
+ * category is the amount the bill will be, so:
+ * - a predicted bill whose category is a bill category (the only one going
+ *   to it) is expected for that category's assigned amount;
+ * - once a payment has gone out of a bill category, it's paid: nothing more
+ *   is expected from it, and anything left over is yours to use;
+ * - a bill category with money assigned, nothing paid and no predicted bill
+ *   is still to come for its assigned amount.
+ * `categoryOf` gives a predicted item's category (your payee rule, or where it
+ * went last time).
+ */
+export function billsFromAssigned<U extends Upcoming>(
+  upcoming: U[],
+  categories: BillCategory[],
+  categoryOf: (u: U) => string | undefined,
+  period: { start: IsoDate; end: IsoDate },
+  today: IsoDate,
+): (U | Upcoming)[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const count = new Map<string, number>();
+  for (const u of upcoming) {
+    const id = u.kind === "bill" ? categoryOf(u) : undefined;
+    if (id && byId.has(id)) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  const covered = new Set<string>();
+  const out: (U | Upcoming)[] = [];
+  for (const u of upcoming) {
+    const id = u.kind === "bill" ? categoryOf(u) : undefined;
+    const cat = id ? byId.get(id) : undefined;
+    if (!cat) { out.push(u); continue; }
+    covered.add(cat.id);
+    if (cat.paid) continue; // paid this month: done
+    if (count.get(cat.id) === 1 && cat.assigned > 0) out.push({ ...u, amount: cat.assigned, fromAssigned: true });
+    else out.push(u);
+  }
+  if (today <= period.end) {
+    for (const c of categories) {
+      if (covered.has(c.id) || c.paid || c.assigned <= 0) continue;
+      const noSetDay = c.noSetDay || c.expected === null;
+      const expected = noSetDay ? period.end : c.expected!;
+      out.push({
+        kind: "bill", key: `category:${c.id}`, label: c.name, category: c.name, categoryId: c.id,
+        amount: c.assigned, expected, late: !noSetDay && expected < today, noSetDay, fromCategory: true, fromAssigned: true,
+      });
+    }
+  }
+  const bills = out.filter((u) => u.kind === "bill").sort((a, b) => a.expected.localeCompare(b.expected));
+  return [...bills, ...out.filter((u) => u.kind !== "bill")];
 }

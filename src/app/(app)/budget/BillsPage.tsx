@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadBills } from "@/lib/bills/load";
 import { addDays, formatDay, formatShort, todayInLondon } from "@/lib/dates/iso";
 import { categoryDue } from "@/lib/bills/category-due";
+import { billsFromAssigned } from "@/lib/bills/upcoming";
 import { paymentDatesByCategory } from "@/lib/bills/category-payments";
 import { formatMilliunits } from "@/lib/money";
 import { ViewToggle } from "./ViewToggle";
@@ -47,14 +48,27 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
       .sort((a, b) => (a.due?.expected ?? "9999").localeCompare(b.due?.expected ?? "9999")),
   }));
   const range = `${formatShort(period.start)} – ${formatShort(period.end)}`;
-  const spare = data.balance === null ? null : data.balance - data.upcomingTotal;
   const href = (k: string) => `/budget?view=bills&p=${k}`;
-  const upcomingBills = data.upcoming.filter((u) => u.kind === "bill");
-  const regular = data.upcoming.filter((u) => u.kind === "regular");
   // Every category, for changing a payment's category.
   const pickChoices: PickCategory[] = views.groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, group: g.name })));
   // Your "always put this payee in this category" rules, by payee.
   const rules = await loadPayeeRules(db, views.ctx.categories);
+  // What's assigned to a bill category is what the bill will be; once it's
+  // paid, it's done (anything left over is yours to use).
+  const billCats = billGroups.flatMap((g) => g.categories).map((c) => ({
+    id: c.id, name: c.name, assigned: c.assigned,
+    paid: Boolean(c.due?.paidOn) || c.activity < 0,
+    expected: c.due && !c.due.noSetDay ? c.due.expected : null,
+    noSetDay: Boolean(c.due?.noSetDay),
+  }));
+  const skippedKeys = new Set(data.skipped.map((s) => s.key));
+  const upcoming = billsFromAssigned(data.upcoming, billCats, (u) => rules.get(u.key)?.categoryId ?? u.categoryId, period, today)
+    .filter((u) => !skippedKeys.has(u.key))
+    .map((u) => ({ ...u, dayOfMonth: u.noSetDay ? 0 : Number(u.expected.slice(8, 10)) }));
+  const upcomingTotal = upcoming.reduce((n, u) => n + u.amount, 0) + so.left.length * so.amount;
+  const spare = data.balance === null ? null : data.balance - upcomingTotal;
+  const upcomingBills = upcoming.filter((u) => u.kind === "bill");
+  const regular = upcoming.filter((u) => u.kind === "regular");
   const hasPayments = upcomingBills.length > 0 || so.left.length > 0 || regular.length > 0 || data.skipped.length > 0
     || !data.isFuture || data.notBills.length > 0 || data.hidden.length > 0;
 
@@ -77,12 +91,12 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
       <section className="card pad stack">
         <span className="muted small">Going out of {data.accountName}</span>
         <dl className="stats">
-          <div><dt>{data.isFuture ? "Expected" : "Paid so far"}</dt><dd>{formatMilliunits(data.isFuture ? data.upcomingTotal : data.paidTotal)}</dd></div>
-          {!data.isFuture && <div><dt>Still to come</dt><dd>{formatMilliunits(data.upcomingTotal)}</dd></div>}
-          {!data.isFuture && <div><dt>Total this month</dt><dd>{formatMilliunits(data.paidTotal + data.upcomingTotal)}</dd></div>}
+          <div><dt>{data.isFuture ? "Expected" : "Paid so far"}</dt><dd>{formatMilliunits(data.isFuture ? upcomingTotal : data.paidTotal)}</dd></div>
+          {!data.isFuture && <div><dt>Still to come</dt><dd>{formatMilliunits(upcomingTotal)}</dd></div>}
+          {!data.isFuture && <div><dt>Total this month</dt><dd>{formatMilliunits(data.paidTotal + upcomingTotal)}</dd></div>}
           {data.balance !== null && <div><dt>In {data.accountName} now</dt><dd>{formatMilliunits(data.balance)}</dd></div>}
         </dl>
-        {spare !== null && data.upcomingTotal > 0 && (
+        {spare !== null && upcomingTotal > 0 && (
           spare >= 0
             ? <p className="ok-note small" role="status">Enough to cover what&rsquo;s still to come, with {formatMilliunits(spare)} spare.</p>
             : <p className="error-text small" role="alert">{formatMilliunits(-spare)} short of what&rsquo;s still to come. Move money into {data.accountName}.</p>
@@ -134,15 +148,19 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                   <span>{u.label}</span>
                   <span className={`small ${u.late ? "warn-text" : "muted"}`}>
                     {u.noSetDay ? "No set day" : u.late ? `Expected ${formatDay(u.expected)}, not seen yet` : `${formatDay(u.expected)}`}
-                    {u.category && !rules.has(u.key) ? ` · last time in ${u.category}` : ""}
-                    {u.manual ? " · Added by you" : u.edited ? " · Edited" : ""}
+                    {u.fromCategory ? " · assigned in Bill categories"
+                      : u.fromAssigned ? ` · assigned in ${u.category}`
+                      : u.category && !rules.has(u.key) ? ` · last time in ${u.category}` : ""}
+                    {"manual" in u && u.manual ? " · Added by you" : "edited" in u && u.edited ? " · Edited" : ""}
                   </span>
-                  <FutureCategory u={u} rules={rules} choices={pickChoices} />
+                  {!u.fromCategory && <FutureCategory u={u} rules={rules} choices={pickChoices} />}
                 </span>
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
                   <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
-                  <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "bill", amount: u.amount, dayOfMonth: u.dayOfMonth, manual: u.manual, edited: u.edited }} />
+                  {!u.fromCategory && (
+                    <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "bill", amount: u.amount, dayOfMonth: u.dayOfMonth, manual: "manual" in u ? u.manual : undefined, edited: "edited" in u ? u.edited : undefined }} />
+                  )}
                 </span>
               </li>
             ))}
@@ -167,7 +185,7 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
                 <span className="row-end">
                   <span className="money">{formatMilliunits(u.amount)}</span>
                   <SkipBillButton period={data.key} billKey={u.key} label={u.label} />
-                  <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "regular", edited: u.edited }} />
+                  <BillEditButton period={data.key} bill={{ key: u.key, label: u.label, kind: "regular", edited: "edited" in u ? u.edited : undefined }} />
                 </span>
               </li>
             ))}
@@ -236,9 +254,11 @@ export async function BillsPage({ db, periodKey }: { db: SupabaseClient; periodK
       </div>
 
       <p className="muted small">
-        &ldquo;Still to come&rdquo; is an estimate from anything that went out of {data.accountName} in at
-        least two of the last three months. Bills are expected on the same day of the month as last
-        time, for the same amount. Regular spending (3 or more payments a month) is expected to add up
+        &ldquo;Still to come&rdquo; uses what you&rsquo;ve assigned to your bill categories: that&rsquo;s the
+        amount each bill will be. Once a bill category has been paid this month it&rsquo;s done, and
+        anything left over in it is yours to use. Other bills are estimated from anything that went out of
+        {" "}{data.accountName} in at least two of the last three months, on the same day of the month as
+        last time, for the same amount. Regular spending (3 or more payments a month) is expected to add up
         to last month&rsquo;s total. One-off payments aren&rsquo;t predicted. Tap Skip on anything
         you won&rsquo;t pay this month, or Edit to change a bill&rsquo;s name, amount or day, or to
         take something that isn&rsquo;t a bill out of Bills for good.

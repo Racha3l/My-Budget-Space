@@ -290,6 +290,9 @@ export function CategoryGroupList({ groups, onOpen, rowExtra, showActivity: show
                     <span className="cat-name">
                       {c.name}
                       {c.due && <DueLine due={c.due} />}
+                      {c.due?.paidOn && c.available > 0 && (
+                        <span className="small block muted">{formatMilliunits(c.available)} left over: yours to use</span>
+                      )}
                       {subline?.(c)}
                       <CategoryNote c={c} />
                     </span>

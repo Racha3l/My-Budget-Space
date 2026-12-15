@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyBillRules, dateForDayOfMonth, predictUpcoming, standingOrdersLeft, type BillOut, type PeriodBills } from "@/lib/bills/upcoming";
+import { applyBillRules, billsFromAssigned, dateForDayOfMonth, predictUpcoming, standingOrdersLeft, type BillOut, type PeriodBills } from "@/lib/bills/upcoming";
 
 let n = 0;
 const bill = (date: string, key: string, amount: number, label = key): BillOut =>
@@ -144,5 +144,30 @@ describe("startsInBills", () => {
     expect(startsInBills("Subscriptions")).toBe(true);
     expect(startsInBills("My subscription stuff")).toBe(true);
     expect(startsInBills("Expenses")).toBe(false);
+  });
+});
+
+describe("billsFromAssigned", () => {
+  const period = { start: "2026-12-01", end: "2026-12-31" };
+  const bill = (key: string, categoryId: string, amount: number) =>
+    ({ kind: "bill" as const, key, label: key, category: null, categoryId, amount, expected: "2026-12-20", late: false });
+  const cat = (id: string, assigned: number, paid = false) =>
+    ({ id, name: id, assigned, paid, expected: "2026-12-15", noSetDay: false });
+  const of = (u: { categoryId?: string }) => u.categoryId;
+
+  it("uses what's assigned to the bill category as the amount", () => {
+    const out = billsFromAssigned([bill("payee:a", "phone", 30000)], [cat("phone", 35000)], of, period, "2026-12-10");
+    expect(out).toMatchObject([{ key: "payee:a", amount: 35000, fromAssigned: true }]);
+  });
+  it("drops a bill once its category has been paid this month", () => {
+    expect(billsFromAssigned([bill("payee:a", "phone", 30000)], [cat("phone", 35000, true)], of, period, "2026-12-10")).toEqual([]);
+  });
+  it("adds a bill category with money assigned and no payment predicted", () => {
+    const out = billsFromAssigned([], [cat("rent", 700000)], of, period, "2026-12-10");
+    expect(out).toMatchObject([{ key: "category:rent", amount: 700000, expected: "2026-12-15", fromCategory: true }]);
+  });
+  it("leaves predictions alone when two bills share a category", () => {
+    const out = billsFromAssigned([bill("payee:a", "utils", 20000), bill("payee:b", "utils", 10000)], [cat("utils", 50000)], of, period, "2026-12-10");
+    expect(out.map((u) => u.amount)).toEqual([20000, 10000]);
   });
 });
